@@ -1,0 +1,239 @@
+:root {
+  --bg-deep: #140e0a;
+  --bg-warm: #221710;
+  --panel-bg: rgba(34, 24, 17, 0.92);
+  --panel-border: rgba(217, 155, 67, 0.3);
+  --accent: #d99b43;
+  --accent-bright: #f2be6b;
+  --text-main: #f3e8d4;
+  --text-muted: #b8a388;
+  --ok-green: #6fbf73;
+  --paused-amber: #e2a447;
+  --shadow-strong: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--text-main);
+  background:
+    radial-gradient(circle at 50% 18%, #2f2116 0%, var(--bg-warm) 42%, var(--bg-deep) 100%);
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: 1320px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hud-bar,
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 18px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(6px);
+}
+
+.title-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.level-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1f140a;
+  background: linear-gradient(135deg, var(--accent-bright), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+}
+
+.title-text h1 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.controls-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hud-btn {
+  appearance: none;
+  border: 1px solid rgba(217, 155, 67, 0.45);
+  background: linear-gradient(180deg, #3c2a1d 0%, #2b1d13 100%);
+  color: var(--text-main);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 7px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.hud-btn:hover {
+  border-color: var(--accent-bright);
+  background: linear-gradient(180deg, #4b3525 0%, #342418 100%);
+}
+
+.hud-btn:active {
+  transform: translateY(1px);
+}
+
+.hud-btn:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+.hud-btn--secondary {
+  border-color: rgba(184, 163, 136, 0.35);
+  color: var(--text-muted);
+}
+
+.hud-btn--secondary:hover {
+  color: var(--text-main);
+}
+
+.stage-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.canvas-frame {
+  position: relative;
+  width: 100%;
+  max-width: 1280px;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid rgba(217, 155, 67, 0.45);
+  background: #1b130d;
+  box-shadow: var(--shadow-strong), inset 0 0 0 1px rgba(255, 224, 175, 0.12);
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.status-bar {
+  padding: 8px 16px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+
+.status-items {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.status-pill::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok-green);
+  box-shadow: 0 0 8px var(--ok-green);
+}
+
+.status-pill--paused::before {
+  background: var(--paused-amber);
+  box-shadow: 0 0 8px var(--paused-amber);
+}
+
+.status-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+.hint-text {
+  margin: 0;
+}
+
+kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(217, 155, 67, 0.35);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+@media (max-width: 780px) {
+  body {
+    padding: 10px;
+  }
+
+  .hud-bar,
+  .status-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .controls-group {
+    width: 100%;
+  }
+}

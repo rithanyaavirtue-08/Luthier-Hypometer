@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Luthiyar Hypometer — Level 1: Basic Workshop</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="title-group">
+        <span class="level-badge">Level 1</span>
+        <div class="title-text">
+          <h1>Luthiyar Hypometer</h1>
+          <p class="subtitle">Basic Workshop &middot; Phase 1: Game Setup</p>
+        </div>
+      </div>
+
+      <div class="controls-group" role="group" aria-label="Workshop Controls">
+        <button id="toggleLampBtn" class="hud-btn" type="button" aria-pressed="true">
+          Lamp: On
+        </button>
+        <button id="togglePauseBtn" class="hud-btn" type="button" aria-pressed="false">
+          Pause
+        </button>
+        <button id="resetBtn" class="hud-btn hud-btn--secondary" type="button">
+          Reset Scene
+        </button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <div class="canvas-frame">
+        <canvas
+          id="gameCanvas"
+          width="1280"
+          height="720"
+          aria-label="Luthiyar Hypometer Level 1 Basic Workshop Canvas"
+        >
+          Your browser does not support HTML5 Canvas.
+        </canvas>
+      </div>
+    </main>
+
+    <footer class="status-bar">
+      <div class="status-items">
+        <span id="statusState" class="status-pill status-pill--active">Running</span>
+        <span id="statusFps" class="status-meta">FPS: --</span>
+        <span id="statusRes" class="status-meta">Canvas: 1280&times;720</span>
+        <span id="statusHumidity" class="status-meta">Workshop RH: 48.0%</span>
+      </div>
+      <p class="hint-text">
+        <kbd>Space</kbd> Pause &nbsp;&middot;&nbsp;
+        <kbd>L</kbd> Lamp &nbsp;&middot;&nbsp;
+        <kbd>R</kbd> Reset &nbsp;&middot;&nbsp;
+        Hover workshop items to inspect
+      </p>
+    </footer>
+  </div>
+</body>
+</html>
