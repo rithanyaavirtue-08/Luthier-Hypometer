@@ -5,14 +5,17 @@
   const WORLD = {
     width: 1280,
     height: 720,
-    benchY: 505,
-    chairRailY: 405,
+    chairRailY: 404,
+    floorY: 604,
+    sideTableY: 468,
+    benchY: 516,
   };
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
   // HUD elements
+  const toggleSteamBtn = document.getElementById('toggleSteamBtn');
   const toggleLampBtn = document.getElementById('toggleLampBtn');
   const togglePauseBtn = document.getElementById('togglePauseBtn');
   const resetBtn = document.getElementById('resetBtn');
@@ -20,89 +23,239 @@
   const statusFps = document.getElementById('statusFps');
   const statusRes = document.getElementById('statusRes');
   const statusHumidity = document.getElementById('statusHumidity');
+  const statusSteam = document.getElementById('statusSteam');
 
-  // Interactive workshop regions for Phase 1 hover inspection
+  // Interactive steampunk workshop inspection hotspots
   const HOTSPOTS = [
     {
       id: 'window',
-      label: 'Workshop Window',
-      detail: 'Morning airflow affects indoor humidity.',
+      label: 'Arched Workshop Window',
+      detail: 'Morning daylight reveals steam & floating dust.',
       x: 78,
-      y: 92,
-      w: 290,
-      h: 258,
+      y: 102,
+      w: 236,
+      h: 224,
+    },
+    {
+      id: 'gears',
+      label: 'Clockwork Gear Assembly',
+      detail: 'Interlocking brass gears regulating the valve timing.',
+      x: 356,
+      y: 118,
+      w: 204,
+      h: 214,
     },
     {
       id: 'hypometer',
-      label: 'Analog Hypometer',
-      detail: 'Target luthier humidity: 45% – 55% RH.',
-      x: 422,
+      label: 'Brass Hypometer Dial',
+      detail: 'Ideal tonewood humidity range: 45% – 55% RH.',
+      x: 572,
       y: 158,
-      w: 146,
-      h: 146,
+      w: 136,
+      h: 136,
     },
     {
-      id: 'blueprint',
-      label: 'Soundboard Blueprint',
-      detail: 'Acoustic spruce bracing plan (Phase 2).',
-      x: 616,
-      y: 124,
-      w: 204,
+      id: 'tubes',
+      label: 'Pressurized Glass Tubes',
+      detail: 'Borosilicate condenser cylinders balancing moisture.',
+      x: 734,
+      y: 112,
+      w: 202,
       h: 242,
     },
     {
       id: 'pegboard',
-      label: 'Tool Pegboard',
-      detail: 'Chisels, hand saw, mallet, and calipers.',
-      x: 866,
-      y: 112,
-      w: 332,
+      label: 'Luthier Tool Pegboard',
+      detail: 'Pull saw, chisels, mallet, calipers & C-clamp.',
+      x: 966,
+      y: 114,
+      w: 248,
+      h: 232,
+    },
+    {
+      id: 'pipes',
+      label: 'Copper Steam Pipes',
+      detail: 'Riveted overhead manifold feeding pressure valves.',
+      x: 20,
+      y: 44,
+      w: 1240,
+      h: 42,
+    },
+    {
+      id: 'leftTable',
+      label: 'Left Wooden Side Table',
+      detail: 'Condenser glass tube, coiled copper & varnish jars.',
+      x: 36,
+      y: 378,
+      w: 248,
       h: 256,
     },
     {
+      id: 'rightTable',
+      label: 'Right Wooden Side Table',
+      detail: 'Double bubbler glass tubes & stacked tonewood.',
+      x: 996,
+      y: 382,
+      w: 248,
+      h: 252,
+    },
+    {
       id: 'workbench',
-      label: 'Oak Workbench',
-      detail: 'Tonewood resting & calibration station.',
-      x: 64,
-      y: 495,
-      w: 1152,
-      h: 175,
+      label: 'Central Oak Workbench',
+      detail: 'Main luthier table with spruce soundboard & tools.',
+      x: 266,
+      y: 492,
+      w: 748,
+      h: 186,
     },
   ];
 
-  // Offscreen static background cache for crisp 60fps rendering
+  // Animated glass tubes (wall manifold + side-table apparatus)
+  const GLASS_TUBES = [
+    // Wall manifold (center-right)
+    {
+      x: 758,
+      y: 138,
+      w: 36,
+      h: 178,
+      fill: 0.62,
+      colorTop: 'rgba(244, 184, 74, 0.78)',
+      colorBot: 'rgba(182, 92, 22, 0.90)',
+      glow: 'rgba(255, 198, 92, 0.28)',
+      phase: 0.0,
+      bubbleRate: 1.0,
+    },
+    {
+      x: 817,
+      y: 128,
+      w: 40,
+      h: 196,
+      fill: 0.54,
+      colorTop: 'rgba(98, 214, 196, 0.76)',
+      colorBot: 'rgba(32, 128, 122, 0.88)',
+      glow: 'rgba(110, 232, 214, 0.28)',
+      phase: 1.7,
+      bubbleRate: 1.35,
+    },
+    {
+      x: 878,
+      y: 146,
+      w: 34,
+      h: 168,
+      fill: 0.70,
+      colorTop: 'rgba(146, 220, 124, 0.76)',
+      colorBot: 'rgba(66, 134, 62, 0.90)',
+      glow: 'rgba(154, 232, 132, 0.24)',
+      phase: 3.1,
+      bubbleRate: 0.9,
+    },
+    // Left side-table tall glass condenser tube
+    {
+      x: 88,
+      y: 356,
+      w: 34,
+      h: 108,
+      fill: 0.66,
+      colorTop: 'rgba(104, 214, 202, 0.76)',
+      colorBot: 'rgba(36, 126, 126, 0.90)',
+      glow: 'rgba(104, 222, 210, 0.24)',
+      phase: 0.8,
+      bubbleRate: 1.15,
+    },
+    // Right side-table twin bubbler glass tubes
+    {
+      x: 1054,
+      y: 382,
+      w: 28,
+      h: 82,
+      fill: 0.58,
+      colorTop: 'rgba(246, 190, 82, 0.80)',
+      colorBot: 'rgba(186, 98, 26, 0.90)',
+      glow: 'rgba(255, 202, 98, 0.24)',
+      phase: 2.3,
+      bubbleRate: 1.25,
+    },
+    {
+      x: 1094,
+      y: 368,
+      w: 28,
+      h: 96,
+      fill: 0.72,
+      colorTop: 'rgba(116, 222, 178, 0.76)',
+      colorBot: 'rgba(42, 134, 102, 0.90)',
+      glow: 'rgba(116, 226, 184, 0.22)',
+      phase: 4.2,
+      bubbleRate: 0.95,
+    },
+  ];
+
+  // Properly meshed rotating gears (center-left clockwork plate + small bench gear)
+  // Pitch radii match distances so neighboring teeth interlock cleanly.
+  const GEARS = [
+    // Large brass driver gear
+    { cx: 432, cy: 204, rOuter: 54, rInner: 43, teeth: 16, speed: 0.55, phase: 0, fill: '#cf9642', rim: '#f1c772', spokeColor: '#6d4716', spokes: 6 },
+    // Medium copper driven gear (meshed bottom-right: dist ≈ 85.0, sum pitch ≈ 85.0)
+    { cx: 496, cy: 260, rOuter: 42, rInner: 31, teeth: 12, speed: -0.55 * (16 / 12), phase: 0.25, fill: '#b8683a', rim: '#e09666', spokeColor: '#5c2e16', spokes: 5 },
+    // Small steel idler gear (meshed upper-right: dist ≈ 73.6, sum pitch ≈ 73.5)
+    { cx: 493, cy: 163, rOuter: 29, rInner: 21, teeth: 8, speed: -0.55 * (16 / 8), phase: 0.36, fill: '#88929b', rim: '#c4cdd6', spokeColor: '#3f464d', spokes: 4 },
+    // Small decorative brass gear beside the workbench tool cluster (dist ≈ 31.6, sum pitch ≈ 31.5)
+    { cx: 906, cy: 554, rOuter: 22, rInner: 16, teeth: 10, speed: 0.85, phase: 0.1, fill: '#c88d3a', rim: '#e9bd69', spokeColor: '#634114', spokes: 4 },
+    { cx: 936, cy: 563, rOuter: 15, rInner: 10, teeth: 7, speed: -0.85 * (10 / 7), phase: 0.42, fill: '#a96236', rim: '#d99364', spokeColor: '#542a12', spokes: 3 },
+  ];
+
+  // Offscreen static background cache
   const bgCanvas = document.createElement('canvas');
   bgCanvas.width = WORLD.width;
   bgCanvas.height = WORLD.height;
   const bgCtx = bgCanvas.getContext('2d');
 
-  // Core game state exposed for inspection and future phases
+  // Core game state
   const state = {
     level: 1,
-    levelName: 'Basic Workshop',
-    phase: 1,
-    phaseName: 'Game Setup',
+    levelName: 'Steampunk Workshop',
+    phase: 2,
+    phaseName: 'Workshop Design',
     running: true,
     lampOn: true,
+    steamOn: true,
     time: 0,
+    gearTime: 0,
     lastTimestamp: 0,
     fpsSmooth: 60,
     humidity: 48.0,
     targetHumidity: 48.0,
+    pressureBar: 2.4,
     pointer: { x: -1, y: -1, inside: false },
     hoveredHotspot: null,
     motes: [],
+    steamPuffs: [],
+    bubbles: [],
     shavings: [],
+    steamSpawnTimer: 0,
     dpr: 1,
   };
 
-  // Seeded pseudo-random helper so wood grain & shavings stay consistent
   function createRng(seed) {
     let s = seed >>> 0;
     return () => {
       s = (s * 1664525 + 1013904223) >>> 0;
       return s / 4294967296;
     };
+  }
+
+  function drawRoundedRect(g, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    g.beginPath();
+    g.moveTo(x + rad, y);
+    g.lineTo(x + w - rad, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + rad);
+    g.lineTo(x + w, y + h - rad);
+    g.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    g.lineTo(x + rad, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - rad);
+    g.lineTo(x, y + rad);
+    g.quadraticCurveTo(x, y, x + rad, y);
+    g.closePath();
   }
 
   function resizeCanvas() {
@@ -127,630 +280,897 @@
     }
   }
 
+  // ---------- Particle / Prop Initializers ----------
+
   function initDustMotes() {
     const rng = createRng(4091);
     state.motes = [];
     for (let i = 0; i < 42; i++) {
       state.motes.push({
         x: rng() * WORLD.width,
-        y: 60 + rng() * (WORLD.benchY + 50),
+        y: 65 + rng() * 520,
         r: 1.0 + rng() * 2.1,
         vx: 6 + rng() * 14,
-        vy: -4 + rng() * 10,
+        vy: -4 + rng() * 9,
         phase: rng() * Math.PI * 2,
-        alpha: 0.18 + rng() * 0.45,
+        alpha: 0.16 + rng() * 0.42,
       });
     }
+  }
+
+  function initBubbles() {
+    const rng = createRng(7711);
+    state.bubbles = [];
+    GLASS_TUBES.forEach((tube, tubeIdx) => {
+      const count = tube.h > 140 ? 9 : 6;
+      for (let i = 0; i < count; i++) {
+        state.bubbles.push({
+          tubeIdx,
+          rx: 0.22 + rng() * 0.56,
+          progress: rng(),
+          speed: (0.28 + rng() * 0.36) * tube.bubbleRate,
+          r: 1.6 + rng() * 2.8,
+          wobble: rng() * Math.PI * 2,
+        });
+      }
+    });
   }
 
   function initWoodShavings() {
     const rng = createRng(1337);
     state.shavings = [];
     const clusters = [
-      { cx: 340, cy: 562, count: 6 },
-      { cx: 690, cy: 548, count: 7 },
-      { cx: 980, cy: 575, count: 5 },
+      { cx: 430, cy: 562, count: 6 },
+      { cx: 690, cy: 552, count: 6 },
+      { cx: 815, cy: 572, count: 4 },
     ];
     for (const c of clusters) {
       for (let i = 0; i < c.count; i++) {
         state.shavings.push({
-          x: c.cx + (rng() - 0.5) * 90,
-          y: c.cy + (rng() - 0.5) * 28,
-          rx: 5 + rng() * 9,
-          ry: 2 + rng() * 4,
+          x: c.cx + (rng() - 0.5) * 80,
+          y: c.cy + (rng() - 0.5) * 24,
+          rx: 4.5 + rng() * 8,
+          ry: 2 + rng() * 3.5,
           rot: (rng() - 0.5) * Math.PI,
-          tone: rng() > 0.45 ? '#d9a76a' : '#c68d4f',
+          tone: rng() > 0.45 ? '#dba86b' : '#c48b4d',
         });
       }
     }
   }
 
-  // ---------- Static Workshop Background ----------
-
-  function drawRoundedRect(g, x, y, w, h, r) {
-    const radius = Math.min(r, w / 2, h / 2);
-    g.beginPath();
-    g.moveTo(x + radius, y);
-    g.lineTo(x + w - radius, y);
-    g.quadraticCurveTo(x + w, y, x + w, y + radius);
-    g.lineTo(x + w, y + h - radius);
-    g.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-    g.lineTo(x + radius, y + h);
-    g.quadraticCurveTo(x, y + h, x, y + h - radius);
-    g.lineTo(x, y + radius);
-    g.quadraticCurveTo(x, y, x + radius, y);
-    g.closePath();
+  function spawnSteamPuff(x, y) {
+    const rngOffset = (Math.random() - 0.5) * 8;
+    state.steamPuffs.push({
+      x: x + rngOffset,
+      y,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -26 - Math.random() * 24,
+      r: 5 + Math.random() * 5,
+      age: 0,
+      maxAge: 1.8 + Math.random() * 1.1,
+    });
   }
+
+  // ---------- Static Steampunk Workshop Background ----------
 
   function buildStaticWorkshop() {
     const g = bgCtx;
     const rng = createRng(2026);
     g.clearRect(0, 0, WORLD.width, WORLD.height);
 
-    // 1. Upper plaster wall
+    // 1. Upper workshop wall (aged plaster + subtle warm brick bands)
     const wallGrad = g.createLinearGradient(0, 0, 0, WORLD.chairRailY);
-    wallGrad.addColorStop(0, '#3a2b20');
-    wallGrad.addColorStop(0.55, '#4b3829');
-    wallGrad.addColorStop(1, '#3d2c20');
+    wallGrad.addColorStop(0, '#2d2018');
+    wallGrad.addColorStop(0.5, '#423024');
+    wallGrad.addColorStop(1, '#312319');
     g.fillStyle = wallGrad;
     g.fillRect(0, 0, WORLD.width, WORLD.chairRailY);
 
-    // Subtle vertical plaster texture lines
-    g.save();
-    for (let i = 0; i < 64; i++) {
-      const x = rng() * WORLD.width;
-      const alpha = 0.015 + rng() * 0.025;
-      g.fillStyle = rng() > 0.5 ? `rgba(255,220,175,${alpha})` : `rgba(0,0,0,${alpha})`;
-      g.fillRect(x, 0, 2 + rng() * 14, WORLD.chairRailY);
-    }
-    g.restore();
+    // Subtle recessed brick patches on sides for steampunk warmth
+    drawSubtleBrickwork(g, 0, 38, 1280, WORLD.chairRailY - 38, rng);
 
-    // Ceiling crown beam
-    const beamGrad = g.createLinearGradient(0, 0, 0, 36);
-    beamGrad.addColorStop(0, '#1e140e');
-    beamGrad.addColorStop(1, '#312116');
+    // Ceiling timber beam with iron straps & rivets
+    const beamGrad = g.createLinearGradient(0, 0, 0, 38);
+    beamGrad.addColorStop(0, '#18100b');
+    beamGrad.addColorStop(1, '#302016');
     g.fillStyle = beamGrad;
-    g.fillRect(0, 0, WORLD.width, 36);
-    g.fillStyle = 'rgba(0,0,0,0.45)';
-    g.fillRect(0, 36, WORLD.width, 6);
-
-    // 2. Lower wood wainscoting
-    const wainscotGrad = g.createLinearGradient(0, WORLD.chairRailY, 0, WORLD.benchY);
-    wainscotGrad.addColorStop(0, '#302016');
-    wainscotGrad.addColorStop(1, '#1e130d');
-    g.fillStyle = wainscotGrad;
-    g.fillRect(0, WORLD.chairRailY, WORLD.width, WORLD.benchY - WORLD.chairRailY);
-
-    // Vertical planks
-    const plankW = 64;
-    for (let x = 0; x < WORLD.width; x += plankW) {
-      g.fillStyle = (x / plankW) % 2 === 0 ? 'rgba(255,210,160,0.03)' : 'rgba(0,0,0,0.08)';
-      g.fillRect(x, WORLD.chairRailY, plankW, WORLD.benchY - WORLD.chairRailY);
-      g.fillStyle = 'rgba(0,0,0,0.35)';
-      g.fillRect(x, WORLD.chairRailY, 2, WORLD.benchY - WORLD.chairRailY);
-      g.fillStyle = 'rgba(255,218,170,0.06)';
-      g.fillRect(x + 2, WORLD.chairRailY, 1, WORLD.benchY - WORLD.chairRailY);
+    g.fillRect(0, 0, WORLD.width, 38);
+    g.fillStyle = 'rgba(0,0,0,0.48)';
+    g.fillRect(0, 38, WORLD.width, 6);
+    for (let bx = 120; bx < WORLD.width; bx += 260) {
+      g.fillStyle = '#2c3036';
+      g.fillRect(bx, 0, 18, 38);
+      drawRivet(g, bx + 9, 12);
+      drawRivet(g, bx + 9, 28);
     }
 
-    // Chair rail molding
+    // 2. Lower wainscoting & workshop floor
+    const wainscotGrad = g.createLinearGradient(0, WORLD.chairRailY, 0, WORLD.floorY);
+    wainscotGrad.addColorStop(0, '#2c1d14');
+    wainscotGrad.addColorStop(1, '#180f0a');
+    g.fillStyle = wainscotGrad;
+    g.fillRect(0, WORLD.chairRailY, WORLD.width, WORLD.floorY - WORLD.chairRailY);
+
+    for (let x = 0; x < WORLD.width; x += 64) {
+      g.fillStyle = (x / 64) % 2 === 0 ? 'rgba(255,212,162,0.03)' : 'rgba(0,0,0,0.09)';
+      g.fillRect(x, WORLD.chairRailY, 64, WORLD.floorY - WORLD.chairRailY);
+      g.fillStyle = 'rgba(0,0,0,0.34)';
+      g.fillRect(x, WORLD.chairRailY, 2, WORLD.floorY - WORLD.chairRailY);
+    }
+
+    // Floor planks
+    const floorGrad = g.createLinearGradient(0, WORLD.floorY, 0, WORLD.height);
+    floorGrad.addColorStop(0, '#24170f');
+    floorGrad.addColorStop(0.5, '#19100a');
+    floorGrad.addColorStop(1, '#0e0805');
+    g.fillStyle = floorGrad;
+    g.fillRect(0, WORLD.floorY, WORLD.width, WORLD.height - WORLD.floorY);
+    for (let fy = WORLD.floorY; fy < WORLD.height; fy += 24) {
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      g.fillRect(0, fy, WORLD.width, 1.5);
+    }
+    // Baseboard shadow
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.fillRect(0, WORLD.floorY - 6, WORLD.width, 10);
+
+    // Chair rail molding with brass trim line
     const railGrad = g.createLinearGradient(0, WORLD.chairRailY - 10, 0, WORLD.chairRailY + 12);
     railGrad.addColorStop(0, '#5a3d28');
     railGrad.addColorStop(0.5, '#3b2718');
-    railGrad.addColorStop(1, '#1c120b');
+    railGrad.addColorStop(1, '#1a110a');
     g.fillStyle = railGrad;
     g.fillRect(0, WORLD.chairRailY - 10, WORLD.width, 22);
+    g.fillStyle = 'rgba(217, 155, 67, 0.32)';
+    g.fillRect(0, WORLD.chairRailY - 7, WORLD.width, 2);
 
-    // 3. Sunlit Workshop Window (left wall)
-    drawWindow(g, 88, 102, 270, 238);
+    // 3. Arched sunlit workshop window
+    drawWindow(g, 88, 110, 216, 206);
 
-    // 4. Wall shelf beneath blueprint area? No, small side shelf above pegboard on right corner
-    drawBlueprint(g, 622, 128, 192, 232);
+    // 4. Steampunk riveted backplate for clockwork gears
+    drawGearBackplate(g, 360, 122, 196, 206);
 
-    // 5. Pegboard & Luthier Tools
-    drawPegboardAndTools(g, 872, 118, 320, 244);
+    // 5. Wall manifold backplate for glass tubes
+    drawTubeManifoldBackplate(g, 738, 114, 194, 234);
 
-    // 6. Wall shelf with jars & glue bottle (between window & bottom left of blueprint)
-    drawSmallShelf(g, 412, 344, 168, 14);
+    // 6. Static copper & brass pipes across walls + vertical risers
+    drawWorkshopPipes(g);
 
-    // 7. Static mount ring for Analog Hypometer (live dial is drawn in render loop)
-    drawHypometerPlaque(g, 495, 231, 68);
+    // 7. Hypometer plaque mount (live dial rendered each frame)
+    drawHypometerPlaque(g, 640, 226, 62);
 
-    // 8. Heavy Oak Workbench in foreground
-    drawWorkbench(g, rng);
+    // 8. Luthier tool pegboard
+    drawPegboardAndTools(g, 972, 118, 236, 222);
 
-    // 9. Floor hint below bench
-    const floorGrad = g.createLinearGradient(0, 665, 0, WORLD.height);
-    floorGrad.addColorStop(0, '#160e09');
-    floorGrad.addColorStop(1, '#0d0805');
-    g.fillStyle = floorGrad;
-    g.fillRect(0, 665, WORLD.width, WORLD.height - 665);
+    // 9. Wooden side tables (left & right)
+    drawLeftSideTable(g, rng);
+    drawRightSideTable(g, rng);
 
-    // Subtle bench shadow on wall
-    const benchShadow = g.createLinearGradient(0, WORLD.benchY - 18, 0, WORLD.benchY);
-    benchShadow.addColorStop(0, 'rgba(0,0,0,0)');
-    benchShadow.addColorStop(1, 'rgba(0,0,0,0.4)');
-    g.fillStyle = benchShadow;
-    g.fillRect(0, WORLD.benchY - 18, WORLD.width, 18);
+    // 10. Static brass frame caps around glass tubes
+    for (const tube of GLASS_TUBES) {
+      drawGlassTubeCaps(g, tube);
+    }
+
+    // 11. Central heavy oak workbench
+    drawCentralWorkbench(g, rng);
+  }
+
+  function drawSubtleBrickwork(g, x, y, w, h, rng) {
+    const brickW = 46;
+    const brickH = 18;
+    g.save();
+    for (let row = 0; row * brickH < h; row++) {
+      const py = y + row * brickH;
+      const offset = row % 2 === 0 ? 0 : brickW / 2;
+      for (let bx = x - offset; bx < x + w; bx += brickW) {
+        const shade = rng();
+        if (shade > 0.35) {
+          g.fillStyle = shade > 0.72
+            ? 'rgba(130, 74, 46, 0.08)'
+            : 'rgba(20, 12, 8, 0.08)';
+          g.fillRect(bx + 1, py + 1, brickW - 2, brickH - 2);
+        }
+      }
+    }
+    g.restore();
+  }
+
+  function drawRivet(g, x, y, r = 2.6) {
+    g.fillStyle = '#1d140c';
+    g.beginPath();
+    g.arc(x + 0.5, y + 0.8, r, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#b98840';
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255,235,190,0.6)';
+    g.beginPath();
+    g.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  function drawHorizontalPipe(g, x1, x2, y, thickness, isCopper = true) {
+    const grad = g.createLinearGradient(0, y - thickness / 2, 0, y + thickness / 2);
+    if (isCopper) {
+      grad.addColorStop(0, '#723a1d');
+      grad.addColorStop(0.28, '#df8f56');
+      grad.addColorStop(0.5, '#f2b885');
+      grad.addColorStop(0.8, '#984e26');
+      grad.addColorStop(1, '#4b2410');
+    } else {
+      grad.addColorStop(0, '#624419');
+      grad.addColorStop(0.3, '#dfae56');
+      grad.addColorStop(0.5, '#f4d38a');
+      grad.addColorStop(0.8, '#8a6022');
+      grad.addColorStop(1, '#452e0d');
+    }
+    g.fillStyle = 'rgba(0,0,0,0.34)';
+    g.fillRect(x1, y - thickness / 2 + 4, x2 - x1, thickness);
+    g.fillStyle = grad;
+    g.fillRect(x1, y - thickness / 2, x2 - x1, thickness);
+  }
+
+  function drawVerticalPipe(g, x, y1, y2, thickness, isCopper = true) {
+    const grad = g.createLinearGradient(x - thickness / 2, 0, x + thickness / 2, 0);
+    if (isCopper) {
+      grad.addColorStop(0, '#6b361a');
+      grad.addColorStop(0.3, '#de8e54');
+      grad.addColorStop(0.5, '#f0b682');
+      grad.addColorStop(0.8, '#914a24');
+      grad.addColorStop(1, '#46210e');
+    } else {
+      grad.addColorStop(0, '#5a3f18');
+      grad.addColorStop(0.3, '#ddb05a');
+      grad.addColorStop(0.5, '#f4d388');
+      grad.addColorStop(0.8, '#825920');
+      grad.addColorStop(1, '#3e290c');
+    }
+    g.fillStyle = 'rgba(0,0,0,0.32)';
+    g.fillRect(x - thickness / 2 + 4, y1, thickness, y2 - y1);
+    g.fillStyle = grad;
+    g.fillRect(x - thickness / 2, y1, thickness, y2 - y1);
+  }
+
+  function drawPipeCollar(g, x, y, w, h) {
+    g.fillStyle = '#33251a';
+    drawRoundedRect(g, x - w / 2, y - h / 2, w, h, 3);
+    g.fill();
+    g.fillStyle = '#c89140';
+    drawRoundedRect(g, x - w / 2 + 1, y - h / 2 + 1, w - 2, h - 2, 2);
+    g.fill();
+    g.fillStyle = 'rgba(255, 232, 180, 0.35)';
+    g.fillRect(x - w / 2 + 2, y - h / 2 + 2, w - 4, 3);
+  }
+
+  function drawValveWheel(g, cx, cy, r) {
+    g.save();
+    g.strokeStyle = 'rgba(0,0,0,0.4)';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.arc(cx + 2, cy + 3, r, 0, Math.PI * 2);
+    g.stroke();
+
+    // Spokes
+    g.strokeStyle = '#9c2d22';
+    g.lineWidth = 4;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 4;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      g.lineTo(cx - Math.cos(a) * r, cy - Math.sin(a) * r);
+      g.stroke();
+    }
+    // Outer rim
+    g.strokeStyle = '#b9382a';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.stroke();
+    // Center brass nut
+    g.fillStyle = '#d99b43';
+    g.beginPath();
+    g.arc(cx, cy, 5, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  function drawWorkshopPipes(g) {
+    // 1. Overhead main copper steam line
+    drawHorizontalPipe(g, 0, WORLD.width, 64, 18, true);
+
+    // Bracket collars along main overhead pipe
+    const collarXs = [58, 220, 390, 560, 720, 896, 1086, 1218];
+    collarXs.forEach((cx) => drawPipeCollar(g, cx, 64, 14, 28));
+
+    // 2. Left vertical riser running cleanly beside the window to the side-table glass condenser
+    drawVerticalPipe(g, 56, 64, 342, 12, true);
+    drawPipeCollar(g, 56, 64, 24, 14);
+    drawPipeCollar(g, 56, 342, 20, 10);
+    drawHorizontalPipe(g, 56, 156, 342, 10, true);
+    drawPipeCollar(g, 105, 342, 18, 14);
+    drawVerticalPipe(g, 105, 342, 356, 12, true);
+    // Exhaust valve stub on left table side (steam puffs come from x=156, y=320)
+    drawVerticalPipe(g, 156, 322, 342, 8, false);
+    drawPipeCollar(g, 156, 322, 14, 6);
+
+    // 3. Secondary pipe linking overhead -> gear assembly -> hypometer
+    drawVerticalPipe(g, 386, 64, 124, 12, false);
+    drawHorizontalPipe(g, 554, 594, 226, 10, true);
+    drawPipeCollar(g, 554, 226, 10, 18);
+    drawPipeCollar(g, 590, 226, 10, 18);
+
+    // 4. Pipe linking hypometer -> glass tube manifold
+    drawHorizontalPipe(g, 686, 760, 226, 10, true);
+    drawPipeCollar(g, 692, 226, 10, 18);
+    drawPipeCollar(g, 742, 226, 10, 18);
+
+    // 5. Right manifold top feeder & exhaust stack
+    drawVerticalPipe(g, 837, 64, 126, 14, true);
+    drawPipeCollar(g, 837, 64, 26, 14);
+    drawHorizontalPipe(g, 774, 898, 124, 10, false);
+    drawHorizontalPipe(g, 774, 898, 326, 10, false);
+
+    // 6. Right riser feeding the right wooden table twin bubblers (runs continuously behind pegboard)
+    drawVerticalPipe(g, 1068, 64, 382, 12, true);
+    drawPipeCollar(g, 1068, 64, 24, 14);
+    drawHorizontalPipe(g, 932, 1068, 366, 10, true);
+    drawVerticalPipe(g, 932, 326, 366, 10, true);
+    drawVerticalPipe(g, 1108, 366, 368, 10, true);
+    drawHorizontalPipe(g, 1068, 1108, 366, 10, true);
+    drawPipeCollar(g, 1068, 366, 18, 14);
+    // Exhaust valve above right manifold (steam puffs come from x=896, y=104)
+    drawVerticalPipe(g, 896, 102, 124, 9, false);
+    drawPipeCollar(g, 896, 102, 15, 6);
+
+    // 7. Clean lower copper return line spanning between the two side tables (drops behind wall)
+    drawHorizontalPipe(g, 294, 986, 446, 14, true);
+    drawVerticalPipe(g, 294, 446, 520, 12, true);
+    drawVerticalPipe(g, 986, 446, 520, 12, true);
+    drawPipeCollar(g, 294, 446, 20, 18);
+    drawPipeCollar(g, 986, 446, 20, 18);
+    [450, 640, 830].forEach((cx) => drawPipeCollar(g, cx, 446, 12, 24));
+
+    // Red brass valve wheels
+    drawValveWheel(g, 336, 64, 16);
+    drawValveWheel(g, 730, 226, 15);
+    drawValveWheel(g, 956, 446, 14);
   }
 
   function drawWindow(g, x, y, w, h) {
     // Deep frame shadow
-    g.fillStyle = 'rgba(0,0,0,0.45)';
-    g.fillRect(x - 14, y - 10, w + 32, h + 32);
+    g.fillStyle = 'rgba(0,0,0,0.48)';
+    g.fillRect(x - 14, y - 10, w + 32, h + 30);
 
-    // Sky gradient outside
+    // Warm golden morning sky outside
     const sky = g.createLinearGradient(x, y, x, y + h);
-    sky.addColorStop(0, '#7ea8be');
-    sky.addColorStop(0.55, '#d5c9a8');
-    sky.addColorStop(1, '#f0cb86');
+    sky.addColorStop(0, '#6e97ad');
+    sky.addColorStop(0.55, '#d1c29b');
+    sky.addColorStop(1, '#ecc37a');
     g.fillStyle = sky;
     g.fillRect(x, y, w, h);
 
-    // Soft distant treeline silhouette
+    // Faint industrial roofline & trees
     g.save();
     g.beginPath();
     g.rect(x, y, w, h);
     g.clip();
-    g.fillStyle = 'rgba(54, 72, 56, 0.55)';
+    g.fillStyle = 'rgba(48, 56, 52, 0.52)';
     g.beginPath();
     g.moveTo(x, y + h);
-    g.lineTo(x, y + h - 55);
-    g.quadraticCurveTo(x + 48, y + h - 98, x + 98, y + h - 62);
-    g.quadraticCurveTo(x + 150, y + h - 108, x + 215, y + h - 66);
-    g.quadraticCurveTo(x + 245, y + h - 84, x + w, y + h - 52);
+    g.lineTo(x, y + h - 52);
+    g.quadraticCurveTo(x + 42, y + h - 92, x + 90, y + h - 58);
+    g.quadraticCurveTo(x + 146, y + h - 98, x + w, y + h - 48);
     g.lineTo(x + w, y + h);
     g.closePath();
     g.fill();
 
-    // Subtle glass reflections
-    g.fillStyle = 'rgba(255, 250, 232, 0.14)';
+    // Diagonal glass sheen
+    g.fillStyle = 'rgba(255, 248, 224, 0.14)';
     g.beginPath();
-    g.moveTo(x + 20, y);
-    g.lineTo(x + 90, y);
-    g.lineTo(x + 10, y + h);
-    g.lineTo(x - 40, y + h);
+    g.moveTo(x + 14, y);
+    g.lineTo(x + 76, y);
+    g.lineTo(x + 6, y + h);
+    g.lineTo(x - 36, y + h);
     g.closePath();
     g.fill();
     g.restore();
 
-    // Outer wooden window frame
-    g.lineWidth = 14;
-    g.strokeStyle = '#3a2517';
-    g.strokeRect(x - 3, y - 3, w + 6, h + 6);
+    // Frame & iron mullions
+    g.lineWidth = 13;
+    g.strokeStyle = '#382416';
+    g.strokeRect(x - 2, y - 2, w + 4, h + 4);
+    g.fillStyle = '#3f2a1a';
+    g.fillRect(x + w / 2 - 4, y, 8, h);
+    g.fillRect(x, y + h / 2 - 4, w, 8);
 
-    // Inner mullions
-    g.fillStyle = '#472e1d';
-    g.fillRect(x + w / 2 - 5, y, 10, h);
-    g.fillRect(x, y + h / 2 - 5, w, 10);
+    // Brass rivets on corners
+    drawRivet(g, x - 2, y - 2, 3);
+    drawRivet(g, x + w + 2, y - 2, 3);
+    drawRivet(g, x - 2, y + h + 2, 3);
+    drawRivet(g, x + w + 2, y + h + 2, 3);
 
-    // Outer brass corner highlight
-    g.strokeStyle = 'rgba(240, 200, 140, 0.18)';
-    g.lineWidth = 2;
-    g.strokeRect(x + 4, y + 4, w - 8, h - 8);
+    // Sill
+    const sill = g.createLinearGradient(0, y + h, 0, y + h + 18);
+    sill.addColorStop(0, '#6c4930');
+    sill.addColorStop(1, '#26170e');
+    g.fillStyle = sill;
+    g.fillRect(x - 16, y + h + 2, w + 32, 16);
+  }
 
-    // Window sill
-    const sillGrad = g.createLinearGradient(0, y + h, 0, y + h + 20);
-    sillGrad.addColorStop(0, '#6c4930');
-    sillGrad.addColorStop(0.6, '#432c1c');
-    sillGrad.addColorStop(1, '#22150d');
-    g.fillStyle = sillGrad;
-    g.fillRect(x - 18, y + h + 2, w + 36, 18);
+  function drawGearBackplate(g, x, y, w, h) {
+    // Drop shadow
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    drawRoundedRect(g, x + 5, y + 6, w, h, 10);
+    g.fill();
+
+    // Recessed riveted iron housing
+    const plateGrad = g.createLinearGradient(x, y, x + w, y + h);
+    plateGrad.addColorStop(0, '#272c31');
+    plateGrad.addColorStop(0.5, '#1d2125');
+    plateGrad.addColorStop(1, '#14171a');
+    g.fillStyle = plateGrad;
+    drawRoundedRect(g, x, y, w, h, 10);
+    g.fill();
+
+    g.strokeStyle = '#996d2d';
+    g.lineWidth = 4;
+    drawRoundedRect(g, x, y, w, h, 10);
+    g.stroke();
+
+    // Corner brass rivets
+    drawRivet(g, x + 12, y + 12, 3);
+    drawRivet(g, x + w - 12, y + 12, 3);
+    drawRivet(g, x + 12, y + h - 12, 3);
+    drawRivet(g, x + w - 12, y + h - 12, 3);
+
+    // Subtle label plate
+    g.fillStyle = 'rgba(217, 155, 67, 0.72)';
+    g.font = '700 9px ui-monospace, Consolas, monospace';
+    g.textAlign = 'center';
+    g.fillText('GEAR TRAIN · MK I', x + w / 2, y + h - 12);
+  }
+
+  function drawTubeManifoldBackplate(g, x, y, w, h) {
+    g.fillStyle = 'rgba(0,0,0,0.42)';
+    drawRoundedRect(g, x + 5, y + 6, w, h, 10);
+    g.fill();
+
+    const plateGrad = g.createLinearGradient(x, y, x, y + h);
+    plateGrad.addColorStop(0, '#2c221a');
+    plateGrad.addColorStop(1, '#1a130e');
+    g.fillStyle = plateGrad;
+    drawRoundedRect(g, x, y, w, h, 10);
+    g.fill();
+
+    g.strokeStyle = '#7c5527';
+    g.lineWidth = 3;
+    drawRoundedRect(g, x, y, w, h, 10);
+    g.stroke();
+
+    drawRivet(g, x + 12, y + 12, 2.8);
+    drawRivet(g, x + w - 12, y + 12, 2.8);
+    drawRivet(g, x + 12, y + h - 12, 2.8);
+    drawRivet(g, x + w - 12, y + h - 12, 2.8);
+  }
+
+  function drawGlassTubeCaps(g, tube) {
+    const { x, y, w, h } = tube;
+    // Empty glass tube background contour
+    const glassBg = g.createLinearGradient(x, 0, x + w, 0);
+    glassBg.addColorStop(0, 'rgba(180, 224, 228, 0.14)');
+    glassBg.addColorStop(0.5, 'rgba(220, 245, 248, 0.06)');
+    glassBg.addColorStop(1, 'rgba(180, 224, 228, 0.16)');
+    g.fillStyle = glassBg;
+    g.fillRect(x, y, w, h);
+
+    // Top & bottom brass end-caps
+    const capH = 11;
+    const capGrad = g.createLinearGradient(x - 4, 0, x + w + 4, 0);
+    capGrad.addColorStop(0, '#6d4b19');
+    capGrad.addColorStop(0.35, '#e8bc6a');
+    capGrad.addColorStop(0.65, '#f4d996');
+    capGrad.addColorStop(1, '#634315');
+    g.fillStyle = capGrad;
+    drawRoundedRect(g, x - 5, y - capH + 2, w + 10, capH, 3);
+    g.fill();
+    drawRoundedRect(g, x - 5, y + h - 2, w + 10, capH, 3);
+    g.fill();
+
+    // Vertical brass tie-rods flanking the tube
+    g.fillStyle = 'rgba(204, 152, 68, 0.65)';
+    g.fillRect(x - 3, y, 2, h);
+    g.fillRect(x + w + 1, y, 2, h);
   }
 
   function drawHypometerPlaque(g, cx, cy, r) {
-    // Wall shadow
     g.save();
-    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.fillStyle = 'rgba(0,0,0,0.48)';
     g.beginPath();
     g.arc(cx + 4, cy + 7, r + 9, 0, Math.PI * 2);
     g.fill();
-
-    // Dark walnut mounting plaque
-    g.fillStyle = '#2b1b12';
+    g.fillStyle = '#261810';
     g.beginPath();
     g.arc(cx, cy, r + 8, 0, Math.PI * 2);
     g.fill();
-    g.strokeStyle = '#5c3c24';
-    g.lineWidth = 2;
+    g.strokeStyle = '#755024';
+    g.lineWidth = 2.5;
     g.stroke();
-    g.restore();
-  }
-
-  function drawSmallShelf(g, x, y, w, h) {
-    // Shelf brackets
-    g.fillStyle = '#281910';
-    g.fillRect(x + 22, y + h, 10, 26);
-    g.fillRect(x + w - 32, y + h, 10, 26);
-
-    // Varnish & hide-glue jars
-    // Amber varnish jar
-    g.fillStyle = 'rgba(196, 118, 42, 0.85)';
-    drawRoundedRect(g, x + 28, y - 36, 26, 36, 5);
-    g.fill();
-    g.fillStyle = '#d9b98c';
-    g.fillRect(x + 31, y - 22, 20, 11);
-    g.fillStyle = '#2c1e16';
-    g.fillRect(x + 33, y - 42, 16, 7);
-
-    // Clear oil bottle
-    g.fillStyle = 'rgba(218, 224, 198, 0.65)';
-    drawRoundedRect(g, x + 70, y - 44, 22, 44, 6);
-    g.fill();
-    g.fillStyle = '#b48c58';
-    g.fillRect(x + 76, y - 50, 10, 8);
-
-    // Small stacked tonewood blanks
-    g.fillStyle = '#b8834d';
-    g.fillRect(x + 108, y - 10, 44, 10);
-    g.fillStyle = '#d09b63';
-    g.fillRect(x + 111, y - 19, 38, 9);
-
-    // Shelf board
-    const shelfGrad = g.createLinearGradient(0, y, 0, y + h);
-    shelfGrad.addColorStop(0, '#6a462b');
-    shelfGrad.addColorStop(1, '#362214');
-    g.fillStyle = shelfGrad;
-    g.fillRect(x, y, w, h);
-    g.fillStyle = 'rgba(255,220,170,0.16)';
-    g.fillRect(x, y, w, 2);
-  }
-
-  function drawBlueprint(g, x, y, w, h) {
-    // Shadow
-    g.fillStyle = 'rgba(0,0,0,0.38)';
-    g.fillRect(x + 5, y + 6, w, h);
-
-    // Blueprint paper
-    const paperGrad = g.createLinearGradient(x, y, x + w, y + h);
-    paperGrad.addColorStop(0, '#274c6b');
-    paperGrad.addColorStop(1, '#1b364d');
-    g.fillStyle = paperGrad;
-    g.fillRect(x, y, w, h);
-
-    // Technical grid
-    g.save();
-    g.strokeStyle = 'rgba(182, 220, 245, 0.14)';
-    g.lineWidth = 1;
-    for (let gx = x + 16; gx < x + w; gx += 16) {
-      g.beginPath();
-      g.moveTo(gx, y);
-      g.lineTo(gx, y + h);
-      g.stroke();
-    }
-    for (let gy = y + 16; gy < y + h; gy += 16) {
-      g.beginPath();
-      g.moveTo(x, gy);
-      g.lineTo(x + w, gy);
-      g.stroke();
-    }
-
-    // Inner border
-    g.strokeStyle = 'rgba(220, 242, 255, 0.65)';
-    g.lineWidth = 1.4;
-    g.strokeRect(x + 8, y + 8, w - 16, h - 16);
-
-    // Acoustic guitar / luthier body silhouette
-    const cx = x + w / 2;
-    const topY = y + 36;
-    g.strokeStyle = 'rgba(235, 248, 255, 0.88)';
-    g.lineWidth = 2;
-    g.beginPath();
-    // Upper bout right
-    g.moveTo(cx, topY + 26);
-    g.bezierCurveTo(cx + 42, topY + 26, cx + 48, topY + 68, cx + 26, topY + 92);
-    // Waist -> lower bout right
-    g.bezierCurveTo(cx + 62, topY + 114, cx + 66, topY + 178, cx, topY + 178);
-    // Lower bout left -> waist
-    g.bezierCurveTo(cx - 66, topY + 178, cx - 62, topY + 114, cx - 26, topY + 92);
-    // Upper bout left
-    g.bezierCurveTo(cx - 48, topY + 68, cx - 42, topY + 26, cx, topY + 26);
-    g.stroke();
-
-    // Soundhole
-    g.beginPath();
-    g.arc(cx, topY + 76, 17, 0, Math.PI * 2);
-    g.stroke();
-    g.setLineDash([3, 3]);
-    g.beginPath();
-    g.arc(cx, topY + 76, 22, 0, Math.PI * 2);
-    g.stroke();
-    g.setLineDash([]);
-
-    // X-bracing faint schematic
-    g.strokeStyle = 'rgba(255, 220, 145, 0.55)';
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(cx - 32, topY + 100);
-    g.lineTo(cx + 38, topY + 158);
-    g.moveTo(cx + 32, topY + 100);
-    g.lineTo(cx - 38, topY + 158);
-    g.stroke();
-
-    // Title block text
-    g.fillStyle = 'rgba(225, 244, 255, 0.85)';
-    g.font = '600 10px ui-monospace, Consolas, monospace';
-    g.textAlign = 'center';
-    g.fillText('SOUNDBOARD PLAN #01', cx, y + h - 18);
-
-    // Brass thumbtacks
-    const pins = [
-      [x + 12, y + 12],
-      [x + w - 12, y + 12],
-      [x + 12, y + h - 12],
-      [x + w - 12, y + h - 12],
-    ];
-    for (const [px, py] of pins) {
-      g.fillStyle = '#d99b43';
-      g.beginPath();
-      g.arc(px, py, 3.6, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.45)';
-      g.beginPath();
-      g.arc(px - 1, py - 1, 1.2, 0, Math.PI * 2);
-      g.fill();
-    }
     g.restore();
   }
 
   function drawPegboardAndTools(g, x, y, w, h) {
-    // Shadow
     g.fillStyle = 'rgba(0,0,0,0.42)';
-    g.fillRect(x + 6, y + 7, w, h);
+    g.fillRect(x + 5, y + 6, w, h);
 
-    // Frame & board
-    g.fillStyle = '#2d1e15';
+    g.fillStyle = '#281b13';
     g.fillRect(x, y, w, h);
     g.strokeStyle = '#5c3c24';
-    g.lineWidth = 6;
+    g.lineWidth = 5;
     g.strokeRect(x, y, w, h);
 
-    // Peg holes grid
-    g.fillStyle = '#120b07';
-    for (let px = x + 18; px < x + w - 12; px += 20) {
-      for (let py = y + 18; py < y + h - 12; py += 20) {
+    g.fillStyle = '#110a06';
+    for (let px = x + 16; px < x + w - 12; px += 18) {
+      for (let py = y + 16; py < y + h - 12; py += 18) {
         g.beginPath();
-        g.arc(px, py, 2.2, 0, Math.PI * 2);
+        g.arc(px, py, 2, 0, Math.PI * 2);
         g.fill();
       }
     }
 
-    // Tool 1: Japanese pull saw (left)
+    // Pull saw
     g.save();
-    g.translate(x + 48, y + 36);
+    g.translate(x + 38, y + 28);
     g.fillStyle = '#8b5e34';
-    drawRoundedRect(g, -6, 0, 12, 58, 4);
+    drawRoundedRect(g, -5, 0, 10, 50, 3);
     g.fill();
     g.fillStyle = '#c4c9cf';
-    g.fillRect(-10, 58, 20, 108);
-    g.fillStyle = '#9aa1aa';
-    g.fillRect(7, 58, 3, 108);
+    g.fillRect(-9, 50, 18, 92);
     g.restore();
 
-    // Tool 2: Three woodworking chisels
-    const chiselX = [x + 106, x + 138, x + 170];
-    const bladeWidths = [16, 12, 8];
-    chiselX.forEach((cx, idx) => {
+    // Three chisels
+    [x + 82, x + 110, x + 138].forEach((cx, idx) => {
+      const bw = [14, 10, 7][idx];
       g.fillStyle = '#a46434';
-      drawRoundedRect(g, cx - 7, y + 38, 14, 54, 6);
+      drawRoundedRect(g, cx - 6, y + 32, 12, 46, 5);
       g.fill();
-      // Brass ferrule
       g.fillStyle = '#d99b43';
-      g.fillRect(cx - 6, y + 88, 12, 6);
-      // Steel blade
-      const bw = bladeWidths[idx];
-      g.fillStyle = '#c2c8cf';
-      g.fillRect(cx - bw / 2, y + 94, bw, 62);
-      g.fillStyle = '#e5eaef';
-      g.fillRect(cx - bw / 2, y + 148, bw, 8);
+      g.fillRect(cx - 5, y + 74, 10, 5);
+      g.fillStyle = '#c4cbd2';
+      g.fillRect(cx - bw / 2, y + 79, bw, 56);
     });
 
-    // Tool 3: Wooden mallet
+    // Mallet
     g.save();
-    g.translate(x + 240, y + 48);
+    g.translate(x + 190, y + 42);
     g.fillStyle = '#9b6b3e';
-    drawRoundedRect(g, -28, 0, 56, 30, 5);
+    drawRoundedRect(g, -22, 0, 44, 24, 4);
     g.fill();
-    g.strokeStyle = '#5e3c1f';
-    g.lineWidth = 2;
-    g.strokeRect(-28, 0, 56, 30);
     g.fillStyle = '#be8d5a';
-    g.fillRect(-7, 30, 14, 96);
+    g.fillRect(-6, 24, 12, 82);
     g.restore();
 
-    // Tool 4: Hanging brass calipers (bottom right)
+    // Hanging brass calipers
     g.save();
-    g.translate(x + 272, y + 138);
+    g.translate(x + 192, y + 150);
     g.strokeStyle = '#d99b43';
-    g.lineWidth = 5;
-    g.beginPath();
-    g.arc(0, 14, 24, Math.PI * 0.2, Math.PI * 0.8);
-    g.moveTo(-22, 14);
-    g.lineTo(-4, 70);
-    g.moveTo(22, 14);
-    g.lineTo(4, 70);
-    g.stroke();
-    g.restore();
-
-    // Tool 5: C-clamp
-    g.save();
-    g.translate(x + 116, y + 188);
-    g.strokeStyle = '#6f7782';
-    g.lineWidth = 7;
-    g.beginPath();
-    g.arc(0, 0, 22, Math.PI * 0.3, Math.PI * 1.7);
-    g.stroke();
-    g.strokeStyle = '#aeb6bf';
     g.lineWidth = 4;
     g.beginPath();
-    g.moveTo(14, -20);
-    g.lineTo(14, 30);
+    g.arc(0, 8, 18, Math.PI * 0.2, Math.PI * 0.8);
+    g.moveTo(-16, 8);
+    g.lineTo(-3, 52);
+    g.moveTo(16, 8);
+    g.lineTo(3, 52);
     g.stroke();
     g.restore();
 
-    // Hanging shelf accent strip
-    g.fillStyle = '#5a3d28';
-    g.fillRect(x + 16, y + 216, 175, 10);
+    // C-clamp
+    g.save();
+    g.translate(x + 106, y + 174);
+    g.strokeStyle = '#737c86';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.arc(0, 0, 18, Math.PI * 0.3, Math.PI * 1.7);
+    g.stroke();
+    g.strokeStyle = '#b7bfc7';
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.moveTo(12, -16);
+    g.lineTo(12, 24);
+    g.stroke();
+    g.restore();
   }
 
-  function drawWorkbench(g, rng) {
-    const by = WORLD.benchY;
+  function drawWoodenTableBase(g, x, y, w, h, rng) {
+    // Ground contact shadow
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.beginPath();
+    g.ellipse(x + w / 2, y + h + 4, w * 0.52, 10, 0, 0, Math.PI * 2);
+    g.fill();
 
-    // Bench top surface (perspective trapezoid edge feeling)
-    const topGrad = g.createLinearGradient(0, by, 0, by + 118);
-    topGrad.addColorStop(0, '#784f2f');
-    topGrad.addColorStop(0.5, '#8a5b35');
-    topGrad.addColorStop(1, '#684326');
+    // Back legs (darker for depth)
+    g.fillStyle = '#2d1c11';
+    g.fillRect(x + 22, y + 18, 14, h - 18);
+    g.fillRect(x + w - 36, y + 18, 14, h - 18);
+
+    // Lower wooden stretcher shelf
+    g.fillStyle = '#4e331f';
+    g.fillRect(x + 14, y + h - 42, w - 28, 12);
+    g.fillStyle = 'rgba(255,220,170,0.14)';
+    g.fillRect(x + 14, y + h - 42, w - 28, 2);
+
+    // Front legs
+    const legGrad = g.createLinearGradient(0, y, 0, y + h);
+    legGrad.addColorStop(0, '#5a3a23');
+    legGrad.addColorStop(1, '#311e12');
+    g.fillStyle = legGrad;
+    g.fillRect(x + 12, y + 18, 18, h - 18);
+    g.fillRect(x + w - 30, y + 18, 18, h - 18);
+
+    // Table apron
+    g.fillStyle = '#472c1a';
+    g.fillRect(x + 10, y + 18, w - 20, 22);
+    drawRivet(g, x + 22, y + 29, 2.2);
+    drawRivet(g, x + w - 22, y + 29, 2.2);
+
+    // Table top plank
+    const topGrad = g.createLinearGradient(0, y, 0, y + 22);
+    topGrad.addColorStop(0, '#8e5f39');
+    topGrad.addColorStop(0.55, '#72492a');
+    topGrad.addColorStop(1, '#4b2f1a');
     g.fillStyle = topGrad;
-    g.fillRect(0, by, WORLD.width, 118);
+    drawRoundedRect(g, x, y, w, 22, 4);
+    g.fill();
 
-    // Laminated wood planks & subtle grain
-    for (let py = by; py < by + 118; py += 20) {
-      g.fillStyle = 'rgba(0,0,0,0.12)';
-      g.fillRect(0, py, WORLD.width, 1.5);
-    }
+    // Wood grain highlight
     g.save();
-    g.strokeStyle = 'rgba(42, 24, 12, 0.22)';
-    g.lineWidth = 1.2;
-    for (let i = 0; i < 48; i++) {
-      const gx = rng() * WORLD.width;
-      const gy = by + 6 + rng() * 106;
-      const len = 45 + rng() * 130;
+    g.strokeStyle = 'rgba(42, 24, 10, 0.25)';
+    g.lineWidth = 1;
+    for (let i = 0; i < 8; i++) {
+      const gy = y + 4 + rng() * 14;
       g.beginPath();
-      g.moveTo(gx, gy);
-      g.quadraticCurveTo(gx + len / 2, gy + (rng() - 0.5) * 6, gx + len, gy);
+      g.moveTo(x + 8 + rng() * 20, gy);
+      g.lineTo(x + w - 8 - rng() * 20, gy);
       g.stroke();
     }
     g.restore();
 
-    // Benchtop highlight edge
-    g.fillStyle = 'rgba(255, 224, 175, 0.22)';
-    g.fillRect(0, by, WORLD.width, 3);
+    g.fillStyle = 'rgba(255, 226, 178, 0.24)';
+    g.fillRect(x + 4, y + 1, w - 8, 2);
+  }
 
-    // Bench front apron
-    const frontGrad = g.createLinearGradient(0, by + 118, 0, by + 165);
-    frontGrad.addColorStop(0, '#4f321d');
+  function drawLeftSideTable(g, rng) {
+    const x = 44;
+    const y = WORLD.sideTableY;
+    const w = 228;
+    const h = 152;
+    drawWoodenTableBase(g, x, y, w, h, rng);
+
+    // Copper coil condenser beside the left glass tube
+    g.save();
+    g.strokeStyle = '#d98952';
+    g.lineWidth = 4;
+    for (let i = 0; i < 4; i++) {
+      g.beginPath();
+      g.ellipse(158, y - 16 - i * 10, 14, 5, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    // Small base plate
+    g.fillStyle = '#5c3c24';
+    drawRoundedRect(g, 138, y - 8, 40, 10, 3);
+    g.fill();
+    g.restore();
+
+    // Amber varnish & hide glue jars
+    g.fillStyle = 'rgba(196, 118, 42, 0.88)';
+    drawRoundedRect(g, 198, y - 34, 24, 34, 5);
+    g.fill();
+    g.fillStyle = '#e0be8d';
+    g.fillRect(201, y - 20, 18, 10);
+    g.fillStyle = '#2d1d13';
+    g.fillRect(203, y - 40, 14, 7);
+
+    g.fillStyle = 'rgba(218, 224, 198, 0.65)';
+    drawRoundedRect(g, 232, y - 42, 20, 42, 5);
+    g.fill();
+    g.fillStyle = '#b48c58';
+    g.fillRect(237, y - 48, 10, 7);
+  }
+
+  function drawRightSideTable(g, rng) {
+    const x = 1008;
+    const y = WORLD.sideTableY;
+    const w = 228;
+    const h = 152;
+    drawWoodenTableBase(g, x, y, w, h, rng);
+
+    // Stacked tonewood blanks on right edge
+    g.fillStyle = '#b8834d';
+    g.fillRect(1148, y - 11, 70, 11);
+    g.fillStyle = '#d39d62';
+    g.fillRect(1152, y - 21, 64, 10);
+    g.fillStyle = '#a46f3d';
+    g.fillRect(1146, y - 31, 68, 10);
+
+    // Small brass bridge pipe connecting twin bubblers on table
+    drawHorizontalPipe(g, 1054, 1122, y - 2, 8, false);
+
+    // Lower shelf storage crate
+    g.fillStyle = '#624026';
+    drawRoundedRect(g, 1068, y + h - 72, 104, 30, 3);
+    g.fill();
+    g.strokeStyle = '#3b2414';
+    g.lineWidth = 2;
+    g.strokeRect(1068, y + h - 72, 104, 30);
+    drawRivet(g, 1076, y + h - 57, 2.2);
+    drawRivet(g, 1164, y + h - 57, 2.2);
+  }
+
+  function drawCentralWorkbench(g, rng) {
+    const x = 264;
+    const y = WORLD.benchY;
+    const w = 752;
+    const h = 172;
+
+    // Ground shadow beneath bench
+    g.fillStyle = 'rgba(0,0,0,0.52)';
+    g.beginPath();
+    g.ellipse(x + w / 2, y + h + 8, w * 0.51, 16, 0, 0, Math.PI * 2);
+    g.fill();
+
+    // Heavy wooden legs
+    g.fillStyle = '#2d1c11';
+    g.fillRect(x + 42, y + 92, 26, h - 92);
+    g.fillRect(x + w - 68, y + 92, 26, h - 92);
+    // Stretcher cross-beam
+    g.fillStyle = '#4e311c';
+    g.fillRect(x + 42, y + 136, w - 84, 14);
+
+    // Workbench top surface
+    const topGrad = g.createLinearGradient(0, y, 0, y + 86);
+    topGrad.addColorStop(0, '#7d5230');
+    topGrad.addColorStop(0.5, '#916139');
+    topGrad.addColorStop(1, '#6f4627');
+    g.fillStyle = topGrad;
+    drawRoundedRect(g, x, y, w, 86, 6);
+    g.fill();
+
+    // Plank seams & subtle grain
+    for (let py = y + 20; py < y + 86; py += 21) {
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.fillRect(x + 4, py, w - 8, 1.5);
+    }
+    g.save();
+    g.strokeStyle = 'rgba(42, 24, 12, 0.22)';
+    g.lineWidth = 1.2;
+    for (let i = 0; i < 32; i++) {
+      const gx = x + 16 + rng() * (w - 140);
+      const gy = y + 6 + rng() * 72;
+      const len = 36 + rng() * 96;
+      g.beginPath();
+      g.moveTo(gx, gy);
+      g.quadraticCurveTo(gx + len / 2, gy + (rng() - 0.5) * 5, gx + len, gy);
+      g.stroke();
+    }
+    g.restore();
+
+    // Top highlight rim
+    g.fillStyle = 'rgba(255, 224, 175, 0.26)';
+    g.fillRect(x + 6, y + 1, w - 12, 3);
+
+    // Thick front apron with brass corner brackets
+    const frontGrad = g.createLinearGradient(0, y + 84, 0, y + 120);
+    frontGrad.addColorStop(0, '#54351e');
     frontGrad.addColorStop(1, '#2b1a0e');
     g.fillStyle = frontGrad;
-    g.fillRect(0, by + 118, WORLD.width, 48);
+    g.fillRect(x, y + 84, w, 36);
+    g.fillStyle = '#a87933';
+    g.fillRect(x + 2, y + 84, 14, 36);
+    g.fillRect(x + w - 16, y + 84, 14, 36);
+    drawRivet(g, x + 9, y + 94, 2.2);
+    drawRivet(g, x + 9, y + 110, 2.2);
+    drawRivet(g, x + w - 9, y + 94, 2.2);
+    drawRivet(g, x + w - 9, y + 110, 2.2);
 
     // Front wooden vise on left
     g.fillStyle = '#5c3c24';
-    drawRoundedRect(g, 96, by + 112, 168, 44, 6);
+    drawRoundedRect(g, x + 38, y + 82, 134, 36, 5);
     g.fill();
     g.strokeStyle = '#2d1c10';
     g.lineWidth = 2;
     g.stroke();
-    // Vise hub & handle
     g.fillStyle = '#3c424a';
     g.beginPath();
-    g.arc(180, by + 134, 13, 0, Math.PI * 2);
+    g.arc(x + 105, y + 100, 11, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = '#b9c0c8';
-    g.fillRect(126, by + 131, 108, 6);
+    g.fillStyle = '#c4cbd2';
+    g.fillRect(x + 62, y + 97, 86, 6);
     g.fillStyle = '#d99b43';
     g.beginPath();
-    g.arc(126, by + 134, 5, 0, Math.PI * 2);
-    g.arc(234, by + 134, 5, 0, Math.PI * 2);
+    g.arc(x + 62, y + 100, 4.5, 0, Math.PI * 2);
+    g.arc(x + 148, y + 100, 4.5, 0, Math.PI * 2);
     g.fill();
 
-    // Props resting on the workbench
-    // 1. Tonewood soundboard blank (center)
+    // Central spruce soundboard blank
     g.save();
-    g.translate(640, by + 56);
-    g.rotate(-0.025);
+    g.translate(640, y + 40);
+    g.rotate(-0.02);
     g.fillStyle = 'rgba(0,0,0,0.28)';
-    drawRoundedRect(g, -118, -31, 240, 68, 10);
+    drawRoundedRect(g, -108, -26, 220, 56, 8);
     g.fill();
-
-    const spruceGrad = g.createLinearGradient(-120, -34, 120, 34);
-    spruceGrad.addColorStop(0, '#e3be8a');
-    spruceGrad.addColorStop(0.5, '#d6ab72');
-    spruceGrad.addColorStop(1, '#c8975d');
-    g.fillStyle = spruceGrad;
-    drawRoundedRect(g, -120, -34, 240, 68, 8);
+    const spruce = g.createLinearGradient(-110, -28, 110, 28);
+    spruce.addColorStop(0, '#e5c18d');
+    spruce.addColorStop(0.5, '#d7ab71');
+    spruce.addColorStop(1, '#c8955a');
+    g.fillStyle = spruce;
+    drawRoundedRect(g, -110, -28, 220, 56, 7);
     g.fill();
-    g.strokeStyle = 'rgba(92, 58, 28, 0.35)';
-    g.lineWidth = 1.5;
+    g.strokeStyle = 'rgba(90, 56, 24, 0.36)';
+    g.lineWidth = 1.4;
     g.stroke();
-    // Bookmatch center seam
     g.beginPath();
-    g.moveTo(-120, 0);
-    g.lineTo(120, 0);
+    g.moveTo(-110, 0);
+    g.lineTo(110, 0);
     g.stroke();
-    // Faint pencil outline of future soundhole
-    g.strokeStyle = 'rgba(70, 48, 28, 0.45)';
+    // Soundhole pencil outline
+    g.strokeStyle = 'rgba(72, 48, 26, 0.45)';
     g.setLineDash([4, 4]);
     g.beginPath();
-    g.arc(-44, 0, 18, 0, Math.PI * 2);
+    g.arc(-40, 0, 15, 0, Math.PI * 2);
     g.stroke();
     g.setLineDash([]);
     g.restore();
 
-    // 2. Brass ruler & drafting pencil (right-center)
+    // Small hand plane (left of soundboard)
     g.save();
-    g.translate(880, by + 78);
-    g.rotate(0.06);
-    g.fillStyle = '#cf9642';
-    g.fillRect(0, 0, 165, 16);
-    g.fillStyle = '#472f10';
-    for (let tx = 8; tx < 160; tx += 10) {
-      g.fillRect(tx, 0, 1.5, tx % 20 === 0 ? 8 : 5);
-    }
-    g.restore();
-
-    // Pencil
-    g.save();
-    g.translate(860, by + 40);
-    g.rotate(-0.18);
-    g.fillStyle = '#d44c3c';
-    g.fillRect(0, 0, 88, 6);
-    g.fillStyle = '#e7c9a1';
-    g.beginPath();
-    g.moveTo(88, 0);
-    g.lineTo(100, 3);
-    g.lineTo(88, 6);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#262626';
-    g.beginPath();
-    g.moveTo(96, 2);
-    g.lineTo(100, 3);
-    g.lineTo(96, 4);
-    g.closePath();
-    g.fill();
-    g.restore();
-
-    // 3. Small hand plane (left)
-    g.save();
-    g.translate(310, by + 68);
+    g.translate(362, y + 48);
     g.fillStyle = 'rgba(0,0,0,0.28)';
-    drawRoundedRect(g, -4, 4, 96, 26, 6);
+    drawRoundedRect(g, -3, 3, 82, 22, 5);
     g.fill();
-    g.fillStyle = '#2c3138';
-    drawRoundedRect(g, 0, 0, 94, 24, 5);
+    g.fillStyle = '#2d3238';
+    drawRoundedRect(g, 0, 0, 80, 20, 4);
     g.fill();
     g.fillStyle = '#d99b43';
     g.beginPath();
-    g.arc(76, 6, 8, 0, Math.PI * 2);
+    g.arc(64, 5, 7, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = '#7c4829';
-    drawRoundedRect(g, 14, -18, 16, 24, 6);
+    drawRoundedRect(g, 12, -16, 14, 21, 5);
     g.fill();
-    g.fillStyle = '#c2c8cf';
-    g.save();
-    g.translate(46, 2);
-    g.rotate(-0.65);
-    g.fillRect(-4, -22, 16, 26);
-    g.restore();
     g.restore();
 
-    // 4. Subtle benchtop wood shavings
+    // Brass ruler & red drafting pencil (clear of benchtop gear cluster)
+    g.save();
+    g.translate(744, y + 60);
+    g.rotate(0.03);
+    g.fillStyle = '#cf9642';
+    g.fillRect(0, 0, 126, 13);
+    g.fillStyle = '#472f10';
+    for (let tx = 8; tx < 122; tx += 9) {
+      g.fillRect(tx, 0, 1.4, tx % 18 === 0 ? 7 : 4);
+    }
+    g.restore();
+
+    g.save();
+    g.translate(772, y + 26);
+    g.rotate(-0.14);
+    g.fillStyle = '#c84536';
+    g.fillRect(0, 0, 74, 5.5);
+    g.fillStyle = '#e7c9a1';
+    g.beginPath();
+    g.moveTo(74, 0);
+    g.lineTo(84, 2.75);
+    g.lineTo(74, 5.5);
+    g.closePath();
+    g.fill();
+    g.restore();
+
+    // Scattered wood shavings
     for (const sh of state.shavings) {
       g.save();
       g.translate(sh.x, sh.y);
       g.rotate(sh.rot);
       g.strokeStyle = sh.tone;
-      g.lineWidth = 2.4;
+      g.lineWidth = 2.2;
       g.beginPath();
       g.ellipse(0, 0, sh.rx, sh.ry, 0, 0, Math.PI * 1.45);
       g.stroke();
@@ -758,20 +1178,147 @@
     }
   }
 
-  // ---------- Dynamic Foreground & Lighting ----------
+  // ---------- Dynamic Rendering Layers ----------
+
+  function drawGear(g, gear, time) {
+    const { cx, cy, rOuter, rInner, teeth, speed, phase, fill, rim, spokeColor, spokes } = gear;
+    const angle = phase + time * speed;
+
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(angle);
+
+    // Shadow
+    g.fillStyle = 'rgba(0,0,0,0.34)';
+    g.beginPath();
+    g.arc(2, 3, rOuter - 2, 0, Math.PI * 2);
+    g.fill();
+
+    // Gear teeth silhouette
+    g.fillStyle = fill;
+    g.beginPath();
+    const step = (Math.PI * 2) / teeth;
+    for (let i = 0; i < teeth; i++) {
+      const a0 = i * step;
+      const a1 = a0 + step * 0.22;
+      const a2 = a0 + step * 0.50;
+      const a3 = a0 + step * 0.72;
+      const p0x = Math.cos(a0) * rInner;
+      const p0y = Math.sin(a0) * rInner;
+      if (i === 0) g.moveTo(p0x, p0y);
+      else g.lineTo(p0x, p0y);
+      g.lineTo(Math.cos(a1) * rOuter, Math.sin(a1) * rOuter);
+      g.lineTo(Math.cos(a2) * rOuter, Math.sin(a2) * rOuter);
+      g.lineTo(Math.cos(a3) * rInner, Math.sin(a3) * rInner);
+    }
+    g.closePath();
+    g.fill();
+
+    // Metallic rim highlight
+    g.strokeStyle = rim;
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.arc(0, 0, rInner - 3, 0, Math.PI * 2);
+    g.stroke();
+
+    // Cutout spokes look
+    const holeR = rInner * 0.68;
+    g.fillStyle = spokeColor;
+    g.beginPath();
+    g.arc(0, 0, holeR, 0, Math.PI * 2);
+    g.fill();
+
+    // Solid spokes
+    g.strokeStyle = fill;
+    g.lineWidth = Math.max(4, rInner * 0.17);
+    for (let s = 0; s < spokes; s++) {
+      const sa = (s * Math.PI * 2) / spokes;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(Math.cos(sa) * (rInner - 2), Math.sin(sa) * (rInner - 2));
+      g.stroke();
+    }
+
+    // Center hub + bolt
+    g.fillStyle = rim;
+    g.beginPath();
+    g.arc(0, 0, Math.max(6, rInner * 0.23), 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#2d241c';
+    g.beginPath();
+    g.arc(0, 0, Math.max(3, rInner * 0.1), 0, Math.PI * 2);
+    g.fill();
+
+    g.restore();
+  }
+
+  function drawGlassTubeLiquid(g, tube, tubeIdx, time) {
+    const { x, y, w, h, fill, colorTop, colorBot, glow, phase } = tube;
+    const wave = Math.sin(time * 1.9 + phase) * 3;
+    const levelH = Math.max(18, Math.min(h - 14, h * fill + wave));
+    const topY = y + h - levelH;
+
+    g.save();
+    // Clip to tube interior
+    g.beginPath();
+    g.rect(x + 2, y + 2, w - 4, h - 4);
+    g.clip();
+
+    // Soft internal glow
+    const glowGrad = g.createRadialGradient(x + w / 2, topY + levelH * 0.45, 4, x + w / 2, topY + levelH * 0.45, Math.max(w, levelH * 0.8));
+    glowGrad.addColorStop(0, glow);
+    glowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = glowGrad;
+    g.fillRect(x, y, w, h);
+
+    // Liquid column
+    const liq = g.createLinearGradient(0, topY, 0, y + h);
+    liq.addColorStop(0, colorTop);
+    liq.addColorStop(1, colorBot);
+    g.fillStyle = liq;
+    g.fillRect(x + 2, topY, w - 4, levelH);
+
+    // Bright meniscus highlight
+    g.fillStyle = 'rgba(255, 255, 240, 0.45)';
+    g.fillRect(x + 2, topY, w - 4, 2.5);
+
+    // Animated rising bubbles
+    g.fillStyle = 'rgba(255, 255, 245, 0.55)';
+    for (const b of state.bubbles) {
+      if (b.tubeIdx !== tubeIdx) continue;
+      const by = y + h - 4 - b.progress * (levelH - 8);
+      if (by < topY + 2) continue;
+      const bx = x + w * b.rx + Math.sin(time * 3.2 + b.wobble) * 2;
+      g.beginPath();
+      g.arc(bx, by, b.r, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Crisp vertical glass reflection highlight
+    g.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    g.fillRect(x + 5, y + 4, 4, h - 8);
+    g.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    g.fillRect(x + w - 7, y + 4, 2, h - 8);
+    g.restore();
+
+    // Subtle glass border
+    g.strokeStyle = 'rgba(220, 246, 250, 0.35)';
+    g.lineWidth = 1;
+    g.strokeRect(x, y, w, h);
+  }
 
   function drawSunbeams(g) {
     g.save();
-    const beamGrad = g.createLinearGradient(110, 110, 620, 610);
-    beamGrad.addColorStop(0, 'rgba(255, 226, 158, 0.20)');
-    beamGrad.addColorStop(0.65, 'rgba(255, 214, 130, 0.07)');
-    beamGrad.addColorStop(1, 'rgba(255, 210, 120, 0)');
-    g.fillStyle = beamGrad;
+    const beam = g.createLinearGradient(110, 115, 580, 560);
+    beam.addColorStop(0, 'rgba(255, 226, 158, 0.18)');
+    beam.addColorStop(0.65, 'rgba(255, 214, 130, 0.06)');
+    beam.addColorStop(1, 'rgba(255, 210, 120, 0)');
+    g.fillStyle = beam;
     g.beginPath();
-    g.moveTo(88, 102);
-    g.lineTo(358, 102);
-    g.lineTo(680, WORLD.benchY + 115);
-    g.lineTo(180, WORLD.benchY + 115);
+    g.moveTo(88, 110);
+    g.lineTo(304, 110);
+    g.lineTo(620, WORLD.floorY + 20);
+    g.lineTo(140, WORLD.floorY + 20);
     g.closePath();
     g.fill();
     g.restore();
@@ -779,7 +1326,7 @@
 
   function drawHypometerGauge(g, cx, cy, r, humidity, time) {
     g.save();
-    // Brass outer ring
+    // Brass bezel
     const brass = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
     brass.addColorStop(0, '#f0c574');
     brass.addColorStop(0.5, '#b67d30');
@@ -790,79 +1337,76 @@
     g.fill();
 
     // Ivory dial face
-    const face = g.createRadialGradient(cx, cy - 12, 8, cx, cy, r - 8);
+    const face = g.createRadialGradient(cx, cy - 10, 6, cx, cy, r - 7);
     face.addColorStop(0, '#fbf3e2');
-    face.addColorStop(1, '#e1cfa9');
+    face.addColorStop(1, '#dfcca3');
     g.fillStyle = face;
     g.beginPath();
-    g.arc(cx, cy, r - 8, 0, Math.PI * 2);
+    g.arc(cx, cy, r - 7, 0, Math.PI * 2);
     g.fill();
 
-    // Ideal luthier zone arc (45% - 55% RH)
+    // Ideal range (45% - 55% RH)
     const startAngle = Math.PI * 0.75;
     const sweep = Math.PI * 1.5;
-    const idealStart = startAngle + sweep * 0.45;
-    const idealEnd = startAngle + sweep * 0.55;
-    g.strokeStyle = 'rgba(79, 148, 86, 0.75)';
-    g.lineWidth = 8;
+    g.strokeStyle = 'rgba(79, 148, 86, 0.78)';
+    g.lineWidth = 7;
     g.beginPath();
-    g.arc(cx, cy, r - 18, idealStart, idealEnd);
+    g.arc(cx, cy, r - 16, startAngle + sweep * 0.45, startAngle + sweep * 0.55);
     g.stroke();
 
-    // Tick marks (0 to 100%)
+    // Ticks
     for (let i = 0; i <= 20; i++) {
-      const pct = i / 20;
-      const angle = startAngle + sweep * pct;
-      const isMajor = i % 5 === 0;
-      const inner = r - (isMajor ? 25 : 20);
-      const outer = r - 12;
+      const a = startAngle + sweep * (i / 20);
+      const major = i % 5 === 0;
+      const inner = r - (major ? 22 : 17);
+      const outer = r - 10;
       g.strokeStyle = '#3b2b1e';
-      g.lineWidth = isMajor ? 2.2 : 1.2;
+      g.lineWidth = major ? 2 : 1.1;
       g.beginPath();
-      g.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
-      g.lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer);
+      g.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      g.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
       g.stroke();
     }
 
-    // Labels
+    // Text
     g.fillStyle = '#3d2a18';
-    g.font = '700 9px ui-monospace, Consolas, monospace';
+    g.font = '700 8.5px ui-monospace, Consolas, monospace';
     g.textAlign = 'center';
-    g.fillText('HYPOMETER', cx, cy + 28);
-    g.font = '600 11px ui-monospace, Consolas, monospace';
-    g.fillText(`${humidity.toFixed(1)}%`, cx, cy + 41);
+    g.fillText('HYPOMETER', cx, cy + 25);
+    g.font = '600 10.5px ui-monospace, Consolas, monospace';
+    g.fillText(`${humidity.toFixed(1)}%`, cx, cy + 37);
 
-    // Subtle glass sheen
+    // Glass sheen
     g.fillStyle = 'rgba(255,255,255,0.22)';
     g.beginPath();
-    g.arc(cx - 12, cy - 18, r * 0.42, Math.PI * 1.05, Math.PI * 1.85);
+    g.arc(cx - 10, cy - 16, r * 0.4, Math.PI * 1.05, Math.PI * 1.85);
     g.fill();
 
-    // Animated needle
-    const needleAngle = startAngle + sweep * (humidity / 100);
+    // Needle
+    const na = startAngle + sweep * (humidity / 100);
     g.strokeStyle = '#9c2d1f';
-    g.lineWidth = 2.6;
+    g.lineWidth = 2.4;
     g.lineCap = 'round';
     g.beginPath();
-    g.moveTo(cx - Math.cos(needleAngle) * 10, cy - Math.sin(needleAngle) * 10);
-    g.lineTo(cx + Math.cos(needleAngle) * (r - 20), cy + Math.sin(needleAngle) * (r - 20));
+    g.moveTo(cx - Math.cos(na) * 9, cy - Math.sin(na) * 9);
+    g.lineTo(cx + Math.cos(na) * (r - 18), cy + Math.sin(na) * (r - 18));
     g.stroke();
 
-    // Center pivot cap
+    // Center cap
     g.fillStyle = '#3b2919';
     g.beginPath();
-    g.arc(cx, cy, 5.5, 0, Math.PI * 2);
+    g.arc(cx, cy, 5, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = '#e7b865';
     g.beginPath();
-    g.arc(cx, cy, 2.5, 0, Math.PI * 2);
+    g.arc(cx, cy, 2.2, 0, Math.PI * 2);
     g.fill();
 
-    // Subtle status LED dot on plaque
+    // Breathing status LED
     const ledAlpha = 0.65 + 0.35 * Math.sin(time * 2.5);
     g.fillStyle = `rgba(111, 191, 115, ${ledAlpha.toFixed(2)})`;
     g.beginPath();
-    g.arc(cx, cy - r + 14, 2.6, 0, Math.PI * 2);
+    g.arc(cx, cy - r + 13, 2.4, 0, Math.PI * 2);
     g.fill();
 
     g.restore();
@@ -870,31 +1414,29 @@
 
   function drawPendantLamp(g, time, isOn) {
     const anchorX = 640;
-    const anchorY = 0;
-    const sway = Math.sin(time * 0.9) * 0.022;
-    const cordLen = 96;
+    const cordLen = 84;
+    const sway = Math.sin(time * 0.85) * 0.02;
 
     g.save();
-    g.translate(anchorX, anchorY);
+    g.translate(anchorX, 0);
     g.rotate(sway);
 
-    // Warm light cone underneath lamp
     if (isOn) {
-      const cone = g.createRadialGradient(0, cordLen + 26, 12, 0, cordLen + 260, 460);
-      cone.addColorStop(0, 'rgba(255, 224, 152, 0.36)');
-      cone.addColorStop(0.42, 'rgba(255, 200, 115, 0.14)');
+      const cone = g.createRadialGradient(0, cordLen + 22, 12, 0, cordLen + 250, 440);
+      cone.addColorStop(0, 'rgba(255, 224, 152, 0.34)');
+      cone.addColorStop(0.45, 'rgba(255, 198, 112, 0.12)');
       cone.addColorStop(1, 'rgba(255, 190, 95, 0)');
       g.fillStyle = cone;
       g.beginPath();
-      g.moveTo(-48, cordLen + 26);
-      g.lineTo(48, cordLen + 26);
-      g.lineTo(430, WORLD.height);
-      g.lineTo(-430, WORLD.height);
+      g.moveTo(-44, cordLen + 22);
+      g.lineTo(44, cordLen + 22);
+      g.lineTo(420, WORLD.height);
+      g.lineTo(-420, WORLD.height);
       g.closePath();
       g.fill();
     }
 
-    // Cord
+    // Cord + brass socket
     g.strokeStyle = '#1b130e';
     g.lineWidth = 4;
     g.beginPath();
@@ -902,31 +1444,51 @@
     g.lineTo(0, cordLen);
     g.stroke();
 
-    // Brass socket
-    g.fillStyle = '#b98236';
+    g.fillStyle = '#c28a38';
     g.fillRect(-10, cordLen - 8, 20, 14);
 
-    // Shade
-    const shadeGrad = g.createLinearGradient(-56, cordLen + 4, 56, cordLen + 32);
-    shadeGrad.addColorStop(0, '#2e473c');
-    shadeGrad.addColorStop(0.5, '#3e6252');
-    shadeGrad.addColorStop(1, '#20322a');
+    // Industrial brass-trimmed enamel shade
+    const shadeGrad = g.createLinearGradient(-52, cordLen + 4, 52, cordLen + 28);
+    shadeGrad.addColorStop(0, '#2a4036');
+    shadeGrad.addColorStop(0.5, '#3b5c4d');
+    shadeGrad.addColorStop(1, '#1d2d26');
     g.fillStyle = shadeGrad;
     g.beginPath();
     g.moveTo(-14, cordLen + 2);
     g.lineTo(14, cordLen + 2);
-    g.quadraticCurveTo(46, cordLen + 14, 58, cordLen + 30);
-    g.lineTo(-58, cordLen + 30);
-    g.quadraticCurveTo(-46, cordLen + 14, -14, cordLen + 2);
+    g.quadraticCurveTo(42, cordLen + 12, 54, cordLen + 27);
+    g.lineTo(-54, cordLen + 27);
+    g.quadraticCurveTo(-42, cordLen + 12, -14, cordLen + 2);
     g.closePath();
     g.fill();
 
-    // Bulb glow
+    // Brass rim edge
+    g.strokeStyle = '#d99b43';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(-54, cordLen + 27);
+    g.lineTo(54, cordLen + 27);
+    g.stroke();
+
+    // Edison bulb glow
     g.fillStyle = isOn ? '#fff2c2' : '#574e44';
     g.beginPath();
-    g.ellipse(0, cordLen + 30, 16, 7, 0, 0, Math.PI * 2);
+    g.ellipse(0, cordLen + 27, 15, 6.5, 0, 0, Math.PI * 2);
     g.fill();
 
+    g.restore();
+  }
+
+  function drawSteamPuffs(g) {
+    g.save();
+    for (const p of state.steamPuffs) {
+      const life = p.age / p.maxAge;
+      const alpha = (1 - life) * 0.28;
+      g.fillStyle = `rgba(242, 238, 226, ${alpha.toFixed(3)})`;
+      g.beginPath();
+      g.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      g.fill();
+    }
     g.restore();
   }
 
@@ -934,8 +1496,8 @@
     g.save();
     for (const m of state.motes) {
       const shimmer = 0.55 + 0.45 * Math.sin(time * 2.1 + m.phase);
-      const inLight = m.x > 110 && m.x < 980;
-      const alpha = m.alpha * shimmer * (state.lampOn || m.x < 520 ? (inLight ? 1 : 0.45) : 0.25);
+      const inLight = m.x > 100 && m.x < 980;
+      const alpha = m.alpha * shimmer * (state.lampOn || m.x < 500 ? (inLight ? 1 : 0.42) : 0.24);
       g.fillStyle = `rgba(255, 232, 178, ${alpha.toFixed(3)})`;
       g.beginPath();
       g.arc(m.x, m.y, m.r, 0, Math.PI * 2);
@@ -944,8 +1506,7 @@
     g.restore();
   }
 
-  function drawWorkshopLightingOverlay(g, isOn) {
-    // Dim ambient mood gently when pendant lamp is switched off
+  function drawLightingOverlay(g, isOn) {
     if (!isOn) {
       g.save();
       g.fillStyle = 'rgba(10, 8, 12, 0.36)';
@@ -953,18 +1514,17 @@
       g.restore();
     }
 
-    // Subtle cinematic vignette
     g.save();
     const vig = g.createRadialGradient(
       WORLD.width * 0.5,
       WORLD.height * 0.48,
-      WORLD.width * 0.28,
+      WORLD.width * 0.30,
       WORLD.width * 0.5,
       WORLD.height * 0.5,
-      WORLD.width * 0.62
+      WORLD.width * 0.64
     );
-    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vig.addColorStop(1, 'rgba(8, 5, 3, 0.42)');
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(8, 5, 3, 0.44)');
     g.fillStyle = vig;
     g.fillRect(0, 0, WORLD.width, WORLD.height);
     g.restore();
@@ -975,7 +1535,6 @@
     if (!hs || !state.pointer.inside) return;
 
     g.save();
-    // Soft highlight outline around hovered workshop station
     g.strokeStyle = 'rgba(242, 190, 107, 0.62)';
     g.lineWidth = 2;
     g.setLineDash([7, 5]);
@@ -983,7 +1542,6 @@
     g.stroke();
     g.setLineDash([]);
 
-    // Tooltip box near pointer
     const title = hs.label;
     const detail = hs.detail;
     g.font = '700 13px "Segoe UI", system-ui, sans-serif';
@@ -998,10 +1556,10 @@
     if (bx + boxW > WORLD.width - 14) bx = state.pointer.x - boxW - 14;
     if (by + boxH > WORLD.height - 14) by = state.pointer.y - boxH - 14;
 
-    g.fillStyle = 'rgba(24, 16, 11, 0.92)';
+    g.fillStyle = 'rgba(24, 16, 11, 0.94)';
     drawRoundedRect(g, bx, by, boxW, boxH, 8);
     g.fill();
-    g.strokeStyle = 'rgba(217, 155, 67, 0.72)';
+    g.strokeStyle = 'rgba(217, 155, 67, 0.78)';
     g.lineWidth = 1.2;
     g.stroke();
 
@@ -1028,7 +1586,7 @@
     g.fillStyle = 'rgba(32, 22, 15, 0.94)';
     drawRoundedRect(g, bx, by, bw, bh, 12);
     g.fill();
-    g.strokeStyle = 'rgba(242, 190, 107, 0.75)';
+    g.strokeStyle = 'rgba(242, 190, 107, 0.78)';
     g.lineWidth = 2;
     g.stroke();
 
@@ -1047,22 +1605,58 @@
 
   function update(dt) {
     state.time += dt;
+    state.gearTime += dt * (state.steamOn ? 1.0 : 0.12);
 
-    // Gentle ambient humidity drift around ideal 48% RH
+    // Gentle humidity & pressure oscillation
     state.targetHumidity = 48.0 + Math.sin(state.time * 0.35) * 1.8 + Math.cos(state.time * 0.17) * 0.9;
     state.humidity += (state.targetHumidity - state.humidity) * Math.min(1, dt * 1.5);
+    state.pressureBar = state.steamOn
+      ? 2.35 + Math.sin(state.time * 0.9) * 0.18
+      : 0.4 + Math.sin(state.time * 0.4) * 0.05;
+
+    // Animate bubbles rising inside all glass tubes
+    for (const b of state.bubbles) {
+      b.progress += b.speed * dt;
+      if (b.progress > 1) {
+        b.progress -= 1;
+      }
+    }
+
+    // Spawn & update steam puffs from brass exhaust nozzles
+    if (state.steamOn) {
+      state.steamSpawnTimer += dt;
+      if (state.steamSpawnTimer >= 0.22) {
+        state.steamSpawnTimer = 0;
+        spawnSteamPuff(156, 320);
+        spawnSteamPuff(896, 100);
+      }
+    }
+    for (let i = state.steamPuffs.length - 1; i >= 0; i--) {
+      const p = state.steamPuffs[i];
+      p.age += dt;
+      if (p.age >= p.maxAge) {
+        state.steamPuffs.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.r += 11 * dt;
+    }
 
     // Drift dust motes
     for (const m of state.motes) {
       m.x += m.vx * dt;
       m.y += (m.vy + Math.sin(state.time * 0.8 + m.phase) * 5) * dt;
       if (m.x > WORLD.width + 10) m.x = -10;
-      if (m.y < 38) m.y = WORLD.benchY + 80;
-      if (m.y > WORLD.benchY + 90) m.y = 44;
+      if (m.y < 40) m.y = WORLD.floorY;
+      if (m.y > WORLD.floorY + 18) m.y = 44;
     }
 
     if (statusHumidity) {
       statusHumidity.textContent = `Workshop RH: ${state.humidity.toFixed(1)}%`;
+    }
+    if (statusSteam) {
+      statusSteam.textContent = `Pressure: ${state.pressureBar.toFixed(1)} bar`;
     }
   }
 
@@ -1070,29 +1664,44 @@
     ctx.save();
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
-    // 1. Static cached workshop background
+    // 1. Static cached workshop background (walls, pipes, wooden tables, pegboard)
     ctx.drawImage(bgCanvas, 0, 0);
 
-    // 2. Dynamic ambient sunlight & gauge
+    // 2. Sunlight beam across window
     drawSunbeams(ctx);
-    drawHypometerGauge(ctx, 495, 231, 68, state.humidity, state.time);
 
-    // 3. Hanging lamp + soft glow
+    // 3. Rotating interlocking gears (smoothly slows down when steam is off)
+    for (const gear of GEARS) {
+      drawGear(ctx, gear, state.gearTime);
+    }
+
+    // 4. Glass tubes liquid levels & bubbles
+    GLASS_TUBES.forEach((tube, idx) => {
+      drawGlassTubeLiquid(ctx, tube, idx, state.time);
+    });
+
+    // 5. Analog brass hypometer dial
+    drawHypometerGauge(ctx, 640, 226, 62, state.humidity, state.time);
+
+    // 6. Steam puffs from exhaust valves
+    drawSteamPuffs(ctx);
+
+    // 7. Hanging pendant lamp & warm cone
     drawPendantLamp(ctx, state.time, state.lampOn);
 
-    // 4. Floating dust motes & atmosphere
+    // 8. Atmospheric dust motes & vignette
     drawDustMotes(ctx, state.time);
-    drawWorkshopLightingOverlay(ctx, state.lampOn);
+    drawLightingOverlay(ctx, state.lampOn);
 
-    // 5. Phase 1 hover inspection tooltip
+    // 9. Inspection hover tooltip
     drawHotspotTooltip(ctx);
 
-    // 6. Subtle corner stamp inside canvas
+    // 10. Corner scene stamp
     ctx.save();
-    ctx.fillStyle = 'rgba(243, 232, 212, 0.55)';
-    ctx.font = '600 12px ui-monospace, Consolas, monospace';
+    ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
+    ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L1 · BASIC WORKSHOP · PHASE 1 SETUP', 22, WORLD.height - 16);
+    ctx.fillText('L1 · STEAMPUNK WORKSHOP · TABLES · PIPES · GEARS · GLASS TUBES', 20, WORLD.height - 15);
     ctx.restore();
 
     if (!state.running) {
@@ -1126,6 +1735,10 @@
   // ---------- Controls & Events ----------
 
   function syncHud() {
+    if (toggleSteamBtn) {
+      toggleSteamBtn.textContent = state.steamOn ? 'Steam: On' : 'Steam: Off';
+      toggleSteamBtn.setAttribute('aria-pressed', String(state.steamOn));
+    }
     if (toggleLampBtn) {
       toggleLampBtn.textContent = state.lampOn ? 'Lamp: On' : 'Lamp: Off';
       toggleLampBtn.setAttribute('aria-pressed', String(state.lampOn));
@@ -1140,6 +1753,11 @@
     }
   }
 
+  function toggleSteam() {
+    state.steamOn = !state.steamOn;
+    syncHud();
+  }
+
   function toggleLamp() {
     state.lampOn = !state.lampOn;
     syncHud();
@@ -1152,10 +1770,15 @@
 
   function resetScene() {
     state.time = 0;
+    state.gearTime = 0;
     state.humidity = 48.0;
+    state.pressureBar = 2.4;
     state.lampOn = true;
+    state.steamOn = true;
     state.running = true;
+    state.steamPuffs = [];
     initDustMotes();
+    initBubbles();
     initWoodShavings();
     buildStaticWorkshop();
     syncHud();
@@ -1171,6 +1794,7 @@
     state.pointer.inside = true;
 
     let hit = null;
+    // Prefer specific stations over the wide overhead pipe strip when overlapping
     for (const hs of HOTSPOTS) {
       if (x >= hs.x && x <= hs.x + hs.w && y >= hs.y && y <= hs.y + hs.h) {
         hit = hs;
@@ -1186,18 +1810,22 @@
     state.hoveredHotspot = null;
   });
 
+  if (toggleSteamBtn) toggleSteamBtn.addEventListener('click', toggleSteam);
   if (toggleLampBtn) toggleLampBtn.addEventListener('click', toggleLamp);
   if (togglePauseBtn) togglePauseBtn.addEventListener('click', togglePause);
   if (resetBtn) resetBtn.addEventListener('click', resetScene);
 
   window.addEventListener('keydown', (event) => {
     if (event.target && ['INPUT', 'TEXTAREA'].includes(event.target.tagName)) return;
+    const key = event.key.toLowerCase();
     if (event.code === 'Space') {
       event.preventDefault();
       togglePause();
-    } else if (event.key.toLowerCase() === 'l') {
+    } else if (key === 'l') {
       toggleLamp();
-    } else if (event.key.toLowerCase() === 'r') {
+    } else if (key === 's') {
+      toggleSteam();
+    } else if (key === 'r') {
       resetScene();
     }
   });
@@ -1206,15 +1834,18 @@
 
   // Initialize & start
   initDustMotes();
+  initBubbles();
   initWoodShavings();
   buildStaticWorkshop();
   resizeCanvas();
   syncHud();
 
-  // Expose minimal API for Phase 2+ modules
   window.LuthiyarGame = {
     world: WORLD,
     state,
+    gears: GEARS,
+    glassTubes: GLASS_TUBES,
+    toggleSteam,
     toggleLamp,
     togglePause,
     resetScene,
