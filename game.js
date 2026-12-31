@@ -26,6 +26,7 @@
   const statusRes = document.getElementById('statusRes');
   const statusHumidity = document.getElementById('statusHumidity');
   const statusTemp = document.getElementById('statusTemp');
+  const statusHeat = document.getElementById('statusHeat');
   const statusSteam = document.getElementById('statusSteam');
 
   // Interactive steampunk workshop inspection hotspots
@@ -261,13 +262,18 @@
   const state = {
     level: 1,
     levelName: 'Steampunk Workshop',
-    phase: 3,
-    phaseName: 'Machine Creation',
+    phase: 4,
+    phaseName: 'Game Controls',
     running: true,
     lampOn: true,
     steamOn: true,
     heaterOn: true,
+    heatLevel: 3, // 1..5
+    intakeOpen: true,
+    intakeWheelAngle: 0,
     valveVenting: 0,
+    gaugeTapTimer: 0,
+    tubeSurgeTimer: 0,
     boilerTemp: 94.0,
     time: 0,
     gearTime: 0,
@@ -278,15 +284,26 @@
     pressureBar: 2.4,
     pointer: { x: -1, y: -1, inside: false },
     hoveredHotspot: null,
+    toast: { text: '', timer: 0 },
+    ripples: [],
     motes: [],
     steamPuffs: [],
     bubbles: [],
     shavings: [],
     steamSpawnTimer: 0,
-    machineBubbleTimer: 0,
     machineBubbles: [],
     dpr: 1,
   };
+
+  const CLICKABLE_IDS = new Set([
+    'heaterChamber',
+    'intakeValve',
+    'releaseValve',
+    'machineGauge',
+    'gears',
+    'tubes',
+    'hypometer',
+  ]);
 
   function createRng(seed) {
     let s = seed >>> 0;
@@ -1740,9 +1757,10 @@
     g.clip();
 
     if (state.heaterOn) {
-      // Flickering warm glow
-      const flicker = 0.85 + 0.15 * Math.sin(time * 13.5);
-      const glow = g.createRadialGradient(cx, fy + fh - 6, 4, cx, fy + fh - 10, 44 * flicker);
+      // Flickering warm glow scaled by heatLevel (1..5)
+      const intensity = 0.55 + state.heatLevel * 0.14;
+      const flicker = 0.85 + 0.15 * Math.sin(time * (10 + state.heatLevel * 2));
+      const glow = g.createRadialGradient(cx, fy + fh - 6, 4, cx, fy + fh - 10, 38 * intensity * flicker);
       glow.addColorStop(0, 'rgba(255, 224, 110, 0.95)');
       glow.addColorStop(0.45, 'rgba(255, 118, 28, 0.82)');
       glow.addColorStop(1, 'rgba(130, 24, 4, 0)');
@@ -1752,8 +1770,9 @@
       // Animated flame tongues
       for (let i = -2; i <= 2; i++) {
         const bx = cx + i * 13;
-        const hMod = Math.sin(time * (10 + i * 1.9) + i * 1.3) * 4;
-        const tipY = fy + 16 + Math.abs(i) * 4 + hMod;
+        const hMod = Math.sin(time * (10 + i * 1.9) + i * 1.3) * (2.5 + state.heatLevel * 0.6);
+        const levelLift = (state.heatLevel - 3) * 4;
+        const tipY = Math.max(fy + 6, fy + 18 + Math.abs(i) * 4 - levelLift + hMod);
         g.fillStyle = i === 0 ? '#ffe899' : '#ff8c2a';
         g.beginPath();
         g.moveTo(bx - 7, fy + fh);
@@ -1884,9 +1903,19 @@
     drawMachinePressureGauge(g, cx + 80, colY + 46, 30, state.pressureBar, time);
 
     // 9. Interactive Steam Valves
-    // Left intake valve
-    drawValveWheel(g, 526, 475, 16);
-    // Right relief valve (slightly rotates/pulses when venting)
+    // Left intake valve (rotates smoothly to open/closed position)
+    g.save();
+    g.translate(526, 475);
+    g.rotate(state.intakeWheelAngle);
+    drawValveWheel(g, 0, 0, 16);
+    g.restore();
+    // Small brass indicator dot above intake valve (green = open, amber = closed)
+    g.fillStyle = state.intakeOpen ? '#6fbf73' : '#d96b43';
+    g.beginPath();
+    g.arc(526, 453, 3.5, 0, Math.PI * 2);
+    g.fill();
+
+    // Right relief valve (rotates rapidly when venting)
     g.save();
     g.translate(754, 475);
     if (state.valveVenting > 0) {
@@ -1939,10 +1968,11 @@
     g.arc(cx, cy, r - 9, startA + sweep * 0.70, startA + sweep);
     g.stroke();
 
-    // Needle (0..5 bar) with tiny live steam tremor
+    // Needle (0..5 bar) with live tremor & tap calibration wobble
     const clamped = Math.max(0, Math.min(5, pressure));
     const tremor = Math.sin(time * 22) * (state.heaterOn ? 0.02 : 0.004);
-    const na = startA + sweep * (clamped / 5) + tremor;
+    const tapWobble = state.gaugeTapTimer > 0 ? Math.sin(time * 42) * 0.16 * state.gaugeTapTimer : 0;
+    const na = startA + sweep * (clamped / 5) + tremor + tapWobble;
     g.strokeStyle = '#9c2419';
     g.lineWidth = 2;
     g.beginPath();
@@ -1976,6 +2006,53 @@
     }
   }
 
+  function showToast(text, duration = 1.6) {
+    state.toast.text = text;
+    state.toast.timer = duration;
+  }
+
+  function addRipple(x, y) {
+    state.ripples.push({ x, y, r: 6, age: 0, maxAge: 0.48 });
+  }
+
+  function drawRipplesAndToast(g) {
+    // Click ripples
+    g.save();
+    for (const rp of state.ripples) {
+      const p = rp.age / rp.maxAge;
+      const alpha = (1 - p) * 0.72;
+      g.strokeStyle = `rgba(242, 190, 107, ${alpha.toFixed(3)})`;
+      g.lineWidth = 2.4 * (1 - p * 0.6);
+      g.beginPath();
+      g.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.restore();
+
+    // Action feedback toast near top-center
+    if (state.toast.timer > 0 && state.toast.text) {
+      const alpha = Math.min(1, state.toast.timer * 2.2);
+      g.save();
+      g.globalAlpha = alpha;
+      g.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      const tw = g.measureText(state.toast.text).width;
+      const bw = tw + 28;
+      const bh = 32;
+      const bx = (WORLD.width - bw) / 2;
+      const by = 18;
+      g.fillStyle = 'rgba(24, 16, 11, 0.92)';
+      drawRoundedRect(g, bx, by, bw, bh, 8);
+      g.fill();
+      g.strokeStyle = 'rgba(242, 190, 107, 0.75)';
+      g.lineWidth = 1.2;
+      g.stroke();
+      g.fillStyle = '#f2be6b';
+      g.textAlign = 'center';
+      g.fillText(state.toast.text, WORLD.width / 2, by + 20);
+      g.restore();
+    }
+  }
+
   function update(dt) {
     state.time += dt;
     state.gearTime += dt * (state.steamOn ? 1.0 : 0.12);
@@ -1983,40 +2060,62 @@
     if (state.valveVenting > 0) {
       state.valveVenting = Math.max(0, state.valveVenting - dt);
     }
+    if (state.gaugeTapTimer > 0) {
+      state.gaugeTapTimer = Math.max(0, state.gaugeTapTimer - dt);
+    }
+    if (state.tubeSurgeTimer > 0) {
+      state.tubeSurgeTimer = Math.max(0, state.tubeSurgeTimer - dt);
+    }
+    if (state.toast.timer > 0) {
+      state.toast.timer = Math.max(0, state.toast.timer - dt);
+    }
+
+    // Smooth intake valve rotation animation
+    const targetWheel = state.intakeOpen ? 0 : Math.PI * 0.5;
+    state.intakeWheelAngle += (targetWheel - state.intakeWheelAngle) * Math.min(1, dt * 8);
+
+    // Update click ripples
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const rp = state.ripples[i];
+      rp.age += dt;
+      rp.r += 95 * dt;
+      if (rp.age >= rp.maxAge) state.ripples.splice(i, 1);
+    }
 
     // Heating chamber drives boiler temperature & pressure
-    const targetTemp = state.heaterOn ? 98.0 : 42.0;
-    state.boilerTemp += (targetTemp - state.boilerTemp) * Math.min(1, dt * 0.45);
+    const targetTemp = state.heaterOn ? 70 + state.heatLevel * 9.5 : 40.0;
+    state.boilerTemp += (targetTemp - state.boilerTemp) * Math.min(1, dt * 0.55);
 
-    let targetPressure = 0.35;
+    let targetPressure = 0.3;
     if (state.heaterOn) {
-      targetPressure = state.steamOn ? 2.65 : 1.75;
-    } else if (state.steamOn) {
+      targetPressure = (0.9 + state.heatLevel * 0.42) * (state.intakeOpen ? 1.0 : 0.65);
+      if (state.steamOn) targetPressure += 0.35;
+    } else if (state.steamOn && state.intakeOpen) {
       targetPressure = 1.05;
     }
     if (state.valveVenting > 0) {
-      targetPressure = Math.max(0.4, targetPressure - 1.35);
-      // Burst steam from right relief valve nozzle
-      if (Math.random() < 0.75) {
+      targetPressure = Math.max(0.35, targetPressure - 1.45);
+      if (Math.random() < 0.78) {
         spawnSteamPuff(766, 420);
       }
     }
-    state.pressureBar += (targetPressure - state.pressureBar) * Math.min(1, dt * 1.15);
+    state.pressureBar += (targetPressure - state.pressureBar) * Math.min(1, dt * 1.2);
 
-    // Gentle humidity drift influenced by steam output
+    // Gentle humidity drift influenced by steam output & glass tube purge
     state.targetHumidity = (state.steamOn ? 49.0 : 45.2) + Math.sin(state.time * 0.35) * 1.4;
     state.humidity += (state.targetHumidity - state.humidity) * Math.min(1, dt * 1.2);
 
     // Animate boiling bubbles inside the hypsometer machine
-    const boilRate = state.heaterOn ? 1.25 : 0.25;
+    const boilRate = state.heaterOn ? 0.65 + state.heatLevel * 0.25 : 0.2;
     for (const b of state.machineBubbles) {
       b.p += b.speed * boilRate * dt;
       if (b.p > 1) b.p -= 1;
     }
 
     // Animate bubbles rising inside all glass tubes
+    const tubeMult = state.tubeSurgeTimer > 0 ? 3.0 : 1.0;
     for (const b of state.bubbles) {
-      b.progress += b.speed * dt;
+      b.progress += b.speed * tubeMult * dt;
       if (b.progress > 1) {
         b.progress -= 1;
       }
@@ -2057,6 +2156,9 @@
     }
     if (statusTemp) {
       statusTemp.textContent = `Boiler: ${Math.round(state.boilerTemp)}°C`;
+    }
+    if (statusHeat) {
+      statusHeat.textContent = `Heat: ${state.heaterOn ? state.heatLevel : 0}/5`;
     }
     if (statusSteam) {
       statusSteam.textContent = `Pressure: ${state.pressureBar.toFixed(1)} bar`;
@@ -2099,15 +2201,16 @@
     drawDustMotes(ctx, state.time);
     drawLightingOverlay(ctx, state.lampOn);
 
-    // 9. Inspection hover tooltip
+    // 9. Inspection hover tooltip & Phase 4 click feedback
     drawHotspotTooltip(ctx);
+    drawRipplesAndToast(ctx);
 
     // 10. Corner scene stamp
     ctx.save();
     ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
     ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L1 · PHASE 3: HYPSOMETER MACHINE · HEATER · PRESSURE GAUGE · VALVES', 20, WORLD.height - 15);
+    ctx.fillText('L1 · PHASE 4: GAME CONTROLS · CLICK MACHINE PARTS OR USE KEYS', 20, WORLD.height - 15);
     ctx.restore();
 
     if (!state.running) {
@@ -2165,7 +2268,20 @@
 
   function toggleHeater() {
     state.heaterOn = !state.heaterOn;
+    showToast(state.heaterOn ? `Heater ON · Level ${state.heatLevel}/5` : 'Heater OFF');
     syncHud();
+  }
+
+  function adjustHeat(delta) {
+    if (!state.heaterOn && delta > 0) state.heaterOn = true;
+    state.heatLevel = Math.max(1, Math.min(5, state.heatLevel + delta));
+    showToast(`Heat Level: ${state.heatLevel}/5`);
+    syncHud();
+  }
+
+  function toggleIntakeValve() {
+    state.intakeOpen = !state.intakeOpen;
+    showToast(state.intakeOpen ? 'Intake Valve: OPEN' : 'Intake Valve: CLOSED');
   }
 
   function ventValve() {
@@ -2173,20 +2289,34 @@
     for (let i = 0; i < 4; i++) {
       spawnSteamPuff(766, 420);
     }
+    showToast('Relief Valve: VENTING STEAM');
+  }
+
+  function tapGauge() {
+    state.gaugeTapTimer = 0.85;
+    showToast(`Pressure Gauge: ${state.pressureBar.toFixed(1)} bar`);
+  }
+
+  function purgeTubes() {
+    state.tubeSurgeTimer = 1.4;
+    showToast('Glass Tubes: PURGING BUBBLES');
   }
 
   function toggleSteam() {
     state.steamOn = !state.steamOn;
+    showToast(state.steamOn ? 'Steam Drive: ON' : 'Steam Drive: OFF');
     syncHud();
   }
 
   function toggleLamp() {
     state.lampOn = !state.lampOn;
+    showToast(state.lampOn ? 'Lamp: ON' : 'Lamp: OFF');
     syncHud();
   }
 
   function togglePause() {
     state.running = !state.running;
+    showToast(state.running ? 'Game Resumed' : 'Game Paused', 1.1);
     syncHud();
   }
 
@@ -2196,17 +2326,24 @@
     state.humidity = 48.0;
     state.boilerTemp = 94.0;
     state.pressureBar = 2.4;
+    state.heatLevel = 3;
+    state.intakeOpen = true;
+    state.intakeWheelAngle = 0;
     state.lampOn = true;
     state.steamOn = true;
     state.heaterOn = true;
     state.valveVenting = 0;
+    state.gaugeTapTimer = 0;
+    state.tubeSurgeTimer = 0;
     state.running = true;
     state.steamPuffs = [];
+    state.ripples = [];
     initDustMotes();
     initBubbles();
     initMachineBubbles();
     initWoodShavings();
     buildStaticWorkshop();
+    showToast('Workshop Reset');
     syncHud();
   }
 
@@ -2228,18 +2365,29 @@
       }
     }
     state.hoveredHotspot = hit;
+    canvas.style.cursor = hit && CLICKABLE_IDS.has(hit.id) ? 'pointer' : 'crosshair';
   }
 
   canvas.addEventListener('pointermove', updatePointer);
-  canvas.addEventListener('click', () => {
+  canvas.addEventListener('click', (event) => {
+    updatePointer(event);
     const hs = state.hoveredHotspot;
+    if (state.pointer.inside) {
+      addRipple(state.pointer.x, state.pointer.y);
+    }
     if (!hs) return;
     if (hs.id === 'heaterChamber') toggleHeater();
+    else if (hs.id === 'intakeValve') toggleIntakeValve();
     else if (hs.id === 'releaseValve') ventValve();
+    else if (hs.id === 'machineGauge') tapGauge();
+    else if (hs.id === 'gears') toggleSteam();
+    else if (hs.id === 'tubes') purgeTubes();
+    else if (hs.id === 'hypometer') showToast(`Hypometer: ${state.humidity.toFixed(1)}% RH`);
   });
   canvas.addEventListener('pointerleave', () => {
     state.pointer.inside = false;
     state.hoveredHotspot = null;
+    canvas.style.cursor = 'crosshair';
   });
 
   if (toggleHeaterBtn) toggleHeaterBtn.addEventListener('click', toggleHeater);
@@ -2255,10 +2403,22 @@
     if (event.code === 'Space') {
       event.preventDefault();
       togglePause();
+    } else if (event.code === 'ArrowUp') {
+      event.preventDefault();
+      adjustHeat(1);
+    } else if (event.code === 'ArrowDown') {
+      event.preventDefault();
+      adjustHeat(-1);
     } else if (key === 'h') {
       toggleHeater();
+    } else if (key === 'i') {
+      toggleIntakeValve();
     } else if (key === 'v') {
       ventValve();
+    } else if (key === 'g') {
+      tapGauge();
+    } else if (key === 't') {
+      purgeTubes();
     } else if (key === 'l') {
       toggleLamp();
     } else if (key === 's') {
@@ -2285,7 +2445,11 @@
     gears: GEARS,
     glassTubes: GLASS_TUBES,
     toggleHeater,
+    adjustHeat,
+    toggleIntakeValve,
     ventValve,
+    tapGauge,
+    purgeTubes,
     toggleSteam,
     toggleLamp,
     togglePause,
