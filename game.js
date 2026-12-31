@@ -18,6 +18,7 @@
   const toggleHeaterBtn = document.getElementById('toggleHeaterBtn');
   const boostPressureBtn = document.getElementById('boostPressureBtn');
   const ventValveBtn = document.getElementById('ventValveBtn');
+  const measureBtn = document.getElementById('measureBtn');
   const toggleSteamBtn = document.getElementById('toggleSteamBtn');
   const toggleLampBtn = document.getElementById('toggleLampBtn');
   const togglePauseBtn = document.getElementById('togglePauseBtn');
@@ -30,6 +31,8 @@
   const statusBoil = document.getElementById('statusBoil');
   const statusHeat = document.getElementById('statusHeat');
   const statusSteam = document.getElementById('statusSteam');
+  const statusElevation = document.getElementById('statusElevation');
+  const statusMeasure = document.getElementById('statusMeasure');
 
   // Interactive steampunk workshop inspection hotspots
   const HOTSPOTS = [
@@ -140,6 +143,24 @@
       y: 446,
       w: 58,
       h: 58,
+    },
+    {
+      id: 'leftShaft',
+      label: 'Elevation Shaft (West)',
+      detail: 'Vertical height markers (0 – 2000 m). Click or press M.',
+      x: 318,
+      y: 112,
+      w: 36,
+      h: 256,
+    },
+    {
+      id: 'rightShaft',
+      label: 'Elevation Shaft (East)',
+      detail: 'Calibrated height marker rail. Click or press M.',
+      x: 936,
+      y: 112,
+      w: 32,
+      h: 256,
     },
     {
       id: 'hypsometer',
@@ -264,8 +285,8 @@
   const state = {
     level: 1,
     levelName: 'Steampunk Workshop',
-    phase: 6,
-    phaseName: 'Pressure System',
+    phase: 7,
+    phaseName: 'Measurement System',
     running: true,
     lampOn: true,
     steamOn: true,
@@ -275,6 +296,11 @@
     intakeWheelAngle: 0,
     pressureBoost: 0,
     valveVenting: 0,
+    measuring: false,
+    measureProgress: 0, // 0..1
+    elevation: 840, // current shaft marker height in meters (0..2000)
+    targetElevation: 840,
+    measuredElevation: null,
     gaugeTapTimer: 0,
     tubeSurgeTimer: 0,
     boilerTemp: 94.0,
@@ -305,7 +331,9 @@
     'machineGauge',
     'gears',
     'tubes',
-    'hypometer',
+    'leftShaft',
+    'rightShaft',
+    'hypsometer',
   ]);
 
   function createRng(seed) {
@@ -1985,6 +2013,108 @@
     g.restore();
   }
 
+  function drawElevationShaft(g, x, y, h, elevationM, showLabelsLeft) {
+    g.save();
+    // Recessed brass rail housing
+    g.fillStyle = '#1b1410';
+    drawRoundedRect(g, x, y, 14, h, 4);
+    g.fill();
+    g.strokeStyle = '#9e7030';
+    g.lineWidth = 2;
+    g.stroke();
+
+    // Vertical center cable
+    g.strokeStyle = 'rgba(218, 198, 160, 0.4)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(x + 7, y + 6);
+    g.lineTo(x + 7, y + h - 6);
+    g.stroke();
+
+    // Height markers: 0m at bottom to 2000m at top
+    const marks = [0, 500, 1000, 1500, 2000];
+    g.font = '600 8.5px ui-monospace, Consolas, monospace';
+    g.fillStyle = '#d9c29c';
+    for (const m of marks) {
+      const pct = m / 2000;
+      const my = y + h - 12 - pct * (h - 24);
+      g.strokeStyle = '#d99b43';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(x - 4, my);
+      g.lineTo(x + 18, my);
+      g.stroke();
+      if (showLabelsLeft) {
+        g.textAlign = 'right';
+        g.fillText(`${m}m`, x - 6, my + 3);
+      }
+    }
+
+    // Animated sliding elevation carriage marker
+    const norm = Math.max(0, Math.min(1, elevationM / 2000));
+    const cy = y + h - 12 - norm * (h - 24);
+    g.fillStyle = '#f2be6b';
+    drawRoundedRect(g, x - 3, cy - 5, 20, 10, 3);
+    g.fill();
+    g.fillStyle = '#9c2d1f';
+    g.fillRect(x + 2, cy - 1.5, 10, 3);
+
+    // Top/bottom brass end caps
+    drawPipeCollar(g, x + 7, y + 2, 20, 8);
+    drawPipeCollar(g, x + 7, y + h - 2, 20, 8);
+    g.restore();
+  }
+
+  function drawMeasurementProgress(g) {
+    if (!state.measuring && state.measureProgress <= 0) return;
+    const bw = 220;
+    const bh = 22;
+    const bx = 640 - bw / 2;
+    const by = 122;
+    g.save();
+    g.fillStyle = 'rgba(24, 16, 11, 0.92)';
+    drawRoundedRect(g, bx, by, bw, bh, 6);
+    g.fill();
+    g.strokeStyle = '#c8923f';
+    g.lineWidth = 1.4;
+    g.stroke();
+
+    const fillW = Math.max(0, (bw - 6) * state.measureProgress);
+    const barGrad = g.createLinearGradient(bx, 0, bx + bw, 0);
+    barGrad.addColorStop(0, '#d99b43');
+    barGrad.addColorStop(1, '#6fbf73');
+    g.fillStyle = barGrad;
+    drawRoundedRect(g, bx + 3, by + 3, fillW, bh - 6, 4);
+    g.fill();
+
+    g.fillStyle = '#fff5e0';
+    g.font = '700 10px ui-monospace, Consolas, monospace';
+    g.textAlign = 'center';
+    const pct = Math.round(state.measureProgress * 100);
+    g.fillText(
+      state.measuring ? `MEASURING ELEVATION... ${pct}%` : `ELEVATION: ${state.measuredElevation} m`,
+      640,
+      by + 14.5
+    );
+    g.restore();
+  }
+
+  function startMeasurement() {
+    if (state.measuring) return;
+    if (!state.heaterOn) {
+      state.heaterOn = true;
+      showToast('Heater ON — warming boiler to measure');
+    } else {
+      showToast('Measuring elevation via boiling point...');
+    }
+    state.measuring = true;
+    state.measureProgress = 0;
+    // Derive realistic hypsometric elevation from heat level & pressure
+    const est = Math.round(320 + state.heatLevel * 220 + (state.pressureBar * 110));
+    state.targetElevation = Math.max(120, Math.min(1980, est));
+    syncHud();
+  }
+
   function drawGlassThermometer(g, x, y, h, tempC) {
     g.save();
     const clamped = Math.max(20, Math.min(120, tempC));
@@ -2222,6 +2352,17 @@
     }
     state.pressureBar += (targetPressure - state.pressureBar) * Math.min(1, dt * 1.6);
 
+    // Elevation measurement progress simulation
+    if (state.measuring) {
+      state.measureProgress = Math.min(1, state.measureProgress + dt * 0.42);
+      if (state.measureProgress >= 1) {
+        state.measuring = false;
+        state.measuredElevation = state.targetElevation;
+        showToast(`Elevation Measured: ${state.measuredElevation} m`, 2.2);
+      }
+    }
+    state.elevation += (state.targetElevation - state.elevation) * Math.min(1, dt * 2.2);
+
     // Extra safety steam hiss if over-pressurized
     if (state.pressureBar >= 3.8 && Math.random() < 0.45) {
       spawnSteamPuff(640, 304);
@@ -2296,6 +2437,13 @@
         : `Pressure: ${state.pressureBar.toFixed(1)} bar`;
       statusSteam.style.color = high ? '#ff8b70' : '';
     }
+    if (statusElevation) {
+      statusElevation.textContent =
+        state.measuredElevation !== null ? `Elevation: ${state.measuredElevation} m` : 'Elevation: -- m';
+    }
+    if (statusMeasure) {
+      statusMeasure.textContent = `Measure: ${Math.round(state.measureProgress * 100)}%`;
+    }
   }
 
   function render() {
@@ -2318,11 +2466,14 @@
       drawGlassTubeLiquid(ctx, tube, idx, state.time);
     });
 
-    // 5. Analog brass wall hypometer dial
+    // 5. Analog brass wall hypometer dial & vertical elevation shafts
     drawHypometerGauge(ctx, 640, 226, 62, state.humidity, state.time);
+    drawElevationShaft(ctx, 328, 120, 228, state.elevation, true);
+    drawElevationShaft(ctx, 944, 120, 228, state.elevation, false);
 
     // 5b. Main Benchtop Hypsometer Machine (Heating Chamber, Boiler, Pressure Gauge, Valves)
     drawHypsometerMachine(ctx, state.time);
+    drawMeasurementProgress(ctx);
 
     // 6. Steam puffs from exhaust valves
     drawSteamPuffs(ctx);
@@ -2362,7 +2513,7 @@
     ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
     ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L1 · PHASE 6: PRESSURE SYSTEM · VALVES & HIGH-PRESSURE WARNING', 20, WORLD.height - 15);
+    ctx.fillText('L1 · PHASE 7: MEASUREMENT SYSTEM · SHAFTS, ELEVATION & PROGRESS', 20, WORLD.height - 15);
     ctx.restore();
 
     if (!state.running) {
@@ -2548,6 +2699,7 @@
     else if (hs.id === 'machineGauge') tapGauge();
     else if (hs.id === 'gears') toggleSteam();
     else if (hs.id === 'tubes') purgeTubes();
+    else if (hs.id === 'leftShaft' || hs.id === 'rightShaft') startMeasurement();
     else if (hs.id === 'hypsometer') heatToBoil();
     else if (hs.id === 'hypometer') showToast(`Hypometer: ${state.humidity.toFixed(1)}% RH`);
   });
@@ -2560,6 +2712,7 @@
   if (toggleHeaterBtn) toggleHeaterBtn.addEventListener('click', toggleHeater);
   if (boostPressureBtn) boostPressureBtn.addEventListener('click', boostPressure);
   if (ventValveBtn) ventValveBtn.addEventListener('click', ventValve);
+  if (measureBtn) measureBtn.addEventListener('click', startMeasurement);
   if (toggleSteamBtn) toggleSteamBtn.addEventListener('click', toggleSteam);
   if (toggleLampBtn) toggleLampBtn.addEventListener('click', toggleLamp);
   if (togglePauseBtn) togglePauseBtn.addEventListener('click', togglePause);
@@ -2585,6 +2738,8 @@
       toggleIntakeValve();
     } else if (key === 'v') {
       ventValve();
+    } else if (key === 'm') {
+      startMeasurement();
     } else if (key === 'g') {
       tapGauge();
     } else if (key === 't') {
