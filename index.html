@@ -16,11 +16,17 @@
         <span class="level-badge">Level 1</span>
         <div class="title-text">
           <h1>Luthiyar Hypometer</h1>
-          <p class="subtitle">Steampunk Workshop Design &middot; Tables, Pipes, Gears &amp; Glass Tubes</p>
+          <p class="subtitle">Phase 3: Machine Creation &middot; Hypsometer, Heating Chamber, Pressure Gauge &amp; Valves</p>
         </div>
       </div>
 
       <div class="controls-group" role="group" aria-label="Workshop Controls">
+        <button id="toggleHeaterBtn" class="hud-btn" type="button" aria-pressed="true">
+          Heater: On
+        </button>
+        <button id="ventValveBtn" class="hud-btn" type="button">
+          Vent Valve
+        </button>
         <button id="toggleSteamBtn" class="hud-btn" type="button" aria-pressed="true">
           Steam: On
         </button>
@@ -50,14 +56,16 @@
         <span id="statusFps" class="status-meta">FPS: --</span>
         <span id="statusRes" class="status-meta">Canvas: 1280&times;720</span>
         <span id="statusHumidity" class="status-meta">Workshop RH: 48.0%</span>
+        <span id="statusTemp" class="status-meta">Boiler: 94&deg;C</span>
         <span id="statusSteam" class="status-meta">Pressure: 2.4 bar</span>
       </div>
       <p class="hint-text">
-        <kbd>Space</kbd> Pause &nbsp;&middot;&nbsp;
-        <kbd>L</kbd> Lamp &nbsp;&middot;&nbsp;
+        <kbd>H</kbd> Heater &nbsp;&middot;&nbsp;
+        <kbd>V</kbd> Vent &nbsp;&middot;&nbsp;
         <kbd>S</kbd> Steam &nbsp;&middot;&nbsp;
-        <kbd>R</kbd> Reset &nbsp;&middot;&nbsp;
-        Hover elements to inspect
+        <kbd>L</kbd> Lamp &nbsp;&middot;&nbsp;
+        <kbd>Space</kbd> Pause &nbsp;&middot;&nbsp;
+        <kbd>R</kbd> Reset
       </p>
     </footer>
   </div>

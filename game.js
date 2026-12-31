@@ -15,6 +15,8 @@
   const ctx = canvas.getContext('2d');
 
   // HUD elements
+  const toggleHeaterBtn = document.getElementById('toggleHeaterBtn');
+  const ventValveBtn = document.getElementById('ventValveBtn');
   const toggleSteamBtn = document.getElementById('toggleSteamBtn');
   const toggleLampBtn = document.getElementById('toggleLampBtn');
   const togglePauseBtn = document.getElementById('togglePauseBtn');
@@ -23,6 +25,7 @@
   const statusFps = document.getElementById('statusFps');
   const statusRes = document.getElementById('statusRes');
   const statusHumidity = document.getElementById('statusHumidity');
+  const statusTemp = document.getElementById('statusTemp');
   const statusSteam = document.getElementById('statusSteam');
 
   // Interactive steampunk workshop inspection hotspots
@@ -98,6 +101,51 @@
       y: 382,
       w: 248,
       h: 252,
+    },
+    {
+      id: 'heaterChamber',
+      label: 'Heating Chamber',
+      detail: 'Click or press H to toggle the firebox burner.',
+      x: 562,
+      y: 472,
+      w: 156,
+      h: 76,
+    },
+    {
+      id: 'machineGauge',
+      label: 'Hypsometer Pressure Gauge',
+      detail: 'Safe operating zone: 1.5 – 3.0 bar.',
+      x: 682,
+      y: 356,
+      w: 76,
+      h: 76,
+    },
+    {
+      id: 'releaseValve',
+      label: 'Steam Release Valve',
+      detail: 'Click or press V to vent excess pressure.',
+      x: 726,
+      y: 446,
+      w: 58,
+      h: 58,
+    },
+    {
+      id: 'intakeValve',
+      label: 'Steam Intake Valve',
+      detail: 'Feeds pressurized vapor into the hypsometer.',
+      x: 496,
+      y: 446,
+      w: 58,
+      h: 58,
+    },
+    {
+      id: 'hypsometer',
+      label: 'Main Hypsometer Machine',
+      detail: 'Primary steam boiler & boiling-point column.',
+      x: 540,
+      y: 312,
+      w: 200,
+      h: 242,
     },
     {
       id: 'workbench',
@@ -213,11 +261,14 @@
   const state = {
     level: 1,
     levelName: 'Steampunk Workshop',
-    phase: 2,
-    phaseName: 'Workshop Design',
+    phase: 3,
+    phaseName: 'Machine Creation',
     running: true,
     lampOn: true,
     steamOn: true,
+    heaterOn: true,
+    valveVenting: 0,
+    boilerTemp: 94.0,
     time: 0,
     gearTime: 0,
     lastTimestamp: 0,
@@ -232,6 +283,8 @@
     bubbles: [],
     shavings: [],
     steamSpawnTimer: 0,
+    machineBubbleTimer: 0,
+    machineBubbles: [],
     dpr: 1,
   };
 
@@ -1090,39 +1143,39 @@
     g.arc(x + 148, y + 100, 4.5, 0, Math.PI * 2);
     g.fill();
 
-    // Central spruce soundboard blank
+    // Central spruce soundboard blank (shifted left so the hero hypsometer machine owns the center)
     g.save();
-    g.translate(640, y + 40);
-    g.rotate(-0.02);
+    g.translate(454, y + 48);
+    g.rotate(-0.04);
     g.fillStyle = 'rgba(0,0,0,0.28)';
-    drawRoundedRect(g, -108, -26, 220, 56, 8);
+    drawRoundedRect(g, -68, -22, 138, 46, 7);
     g.fill();
-    const spruce = g.createLinearGradient(-110, -28, 110, 28);
+    const spruce = g.createLinearGradient(-70, -24, 70, 24);
     spruce.addColorStop(0, '#e5c18d');
     spruce.addColorStop(0.5, '#d7ab71');
     spruce.addColorStop(1, '#c8955a');
     g.fillStyle = spruce;
-    drawRoundedRect(g, -110, -28, 220, 56, 7);
+    drawRoundedRect(g, -70, -24, 138, 46, 6);
     g.fill();
     g.strokeStyle = 'rgba(90, 56, 24, 0.36)';
     g.lineWidth = 1.4;
     g.stroke();
     g.beginPath();
-    g.moveTo(-110, 0);
-    g.lineTo(110, 0);
+    g.moveTo(-70, 0);
+    g.lineTo(68, 0);
     g.stroke();
     // Soundhole pencil outline
     g.strokeStyle = 'rgba(72, 48, 26, 0.45)';
     g.setLineDash([4, 4]);
     g.beginPath();
-    g.arc(-40, 0, 15, 0, Math.PI * 2);
+    g.arc(-22, 0, 12, 0, Math.PI * 2);
     g.stroke();
     g.setLineDash([]);
     g.restore();
 
-    // Small hand plane (left of soundboard)
+    // Small hand plane (far left of soundboard)
     g.save();
-    g.translate(362, y + 48);
+    g.translate(302, y + 52);
     g.fillStyle = 'rgba(0,0,0,0.28)';
     drawRoundedRect(g, -3, 3, 82, 22, 5);
     g.fill();
@@ -1603,16 +1656,363 @@
 
   // ---------- Update & Render Loop ----------
 
+  function drawHypsometerMachine(g, time) {
+    const cx = 640;
+    const baseY = WORLD.benchY + 28; // rests firmly on the central oak workbench
+
+    g.save();
+
+    // 1. Grounded contact shadow on the oak benchtop
+    g.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    g.beginPath();
+    g.ellipse(cx, baseY + 6, 108, 12, 0, 0, Math.PI * 2);
+    g.fill();
+
+    // 2. Side copper pipes feeding into the machine
+    // Left intake pipe from lower manifold
+    drawHorizontalPipe(g, 514, 578, 475, 11, true);
+    drawVerticalPipe(g, 514, 446, 475, 11, true);
+    drawPipeCollar(g, 514, 446, 18, 14);
+    drawPipeCollar(g, 568, 475, 10, 18);
+
+    // Right relief exhaust pipe
+    drawHorizontalPipe(g, 702, 766, 475, 11, true);
+    drawVerticalPipe(g, 766, 424, 475, 10, false);
+    drawPipeCollar(g, 712, 475, 10, 18);
+    drawPipeCollar(g, 766, 424, 16, 7);
+
+    // Top steam neck up to copper collar
+    drawVerticalPipe(g, cx, 304, 342, 16, false);
+    drawPipeCollar(g, cx, 304, 28, 10);
+
+    // 3. Sturdy brass claw legs supporting the heating chamber
+    g.fillStyle = '#8b6120';
+    drawRoundedRect(g, cx - 78, baseY - 12, 18, 18, 4);
+    g.fill();
+    drawRoundedRect(g, cx + 60, baseY - 12, 18, 18, 4);
+    g.fill();
+    g.fillStyle = '#c8923f';
+    drawRoundedRect(g, cx - 80, baseY - 6, 22, 10, 4);
+    g.fill();
+    drawRoundedRect(g, cx + 58, baseY - 6, 22, 10, 4);
+    g.fill();
+
+    // 4. Lower HEATING CHAMBER (riveted cast-iron & copper firebox)
+    const chX = cx - 76;
+    const chY = baseY - 76;
+    const chW = 152;
+    const chH = 68;
+    const ironGrad = g.createLinearGradient(chX, chY, chX + chW, chY);
+    ironGrad.addColorStop(0, '#22262b');
+    ironGrad.addColorStop(0.28, '#3b4249');
+    ironGrad.addColorStop(0.55, '#2b3036');
+    ironGrad.addColorStop(1, '#191c20');
+    g.fillStyle = ironGrad;
+    drawRoundedRect(g, chX, chY, chW, chH, 10);
+    g.fill();
+
+    g.strokeStyle = '#a87832';
+    g.lineWidth = 3;
+    drawRoundedRect(g, chX, chY, chW, chH, 10);
+    g.stroke();
+
+    // Rivets around heating chamber
+    drawRivet(g, chX + 10, chY + 10, 2.5);
+    drawRivet(g, chX + chW - 10, chY + 10, 2.5);
+    drawRivet(g, chX + 10, chY + chH - 10, 2.5);
+    drawRivet(g, chX + chW - 10, chY + chH - 10, 2.5);
+
+    // Arched firebox sight window with animated glowing flame
+    const fw = 76;
+    const fh = 42;
+    const fx = cx - fw / 2;
+    const fy = chY + 14;
+    g.save();
+    g.beginPath();
+    g.moveTo(fx, fy + fh);
+    g.lineTo(fx, fy + 22);
+    g.quadraticCurveTo(fx, fy, cx, fy);
+    g.quadraticCurveTo(fx + fw, fy, fx + fw, fy + 22);
+    g.lineTo(fx + fw, fy + fh);
+    g.closePath();
+    g.fillStyle = state.heaterOn ? '#3d1607' : '#141110';
+    g.fill();
+    g.clip();
+
+    if (state.heaterOn) {
+      // Flickering warm glow
+      const flicker = 0.85 + 0.15 * Math.sin(time * 13.5);
+      const glow = g.createRadialGradient(cx, fy + fh - 6, 4, cx, fy + fh - 10, 44 * flicker);
+      glow.addColorStop(0, 'rgba(255, 224, 110, 0.95)');
+      glow.addColorStop(0.45, 'rgba(255, 118, 28, 0.82)');
+      glow.addColorStop(1, 'rgba(130, 24, 4, 0)');
+      g.fillStyle = glow;
+      g.fillRect(fx, fy, fw, fh);
+
+      // Animated flame tongues
+      for (let i = -2; i <= 2; i++) {
+        const bx = cx + i * 13;
+        const hMod = Math.sin(time * (10 + i * 1.9) + i * 1.3) * 4;
+        const tipY = fy + 16 + Math.abs(i) * 4 + hMod;
+        g.fillStyle = i === 0 ? '#ffe899' : '#ff8c2a';
+        g.beginPath();
+        g.moveTo(bx - 7, fy + fh);
+        g.quadraticCurveTo(bx - 3, fy + fh - 14, bx, tipY);
+        g.quadraticCurveTo(bx + 3, fy + fh - 14, bx + 7, fy + fh);
+        g.closePath();
+        g.fill();
+      }
+    } else {
+      // Dim cooling ember bed when heater is off
+      g.fillStyle = 'rgba(120, 46, 20, 0.4)';
+      g.fillRect(fx, fy + fh - 8, fw, 8);
+    }
+    g.restore();
+
+    // Brass grate bars across heating window
+    g.strokeStyle = '#c8913e';
+    g.lineWidth = 2.6;
+    g.beginPath();
+    g.moveTo(fx, fy + fh);
+    g.lineTo(fx, fy + 22);
+    g.quadraticCurveTo(fx, fy, cx, fy);
+    g.quadraticCurveTo(fx + fw, fy, fx + fw, fy + 22);
+    g.lineTo(fx + fw, fy + fh);
+    g.closePath();
+    g.stroke();
+    [-16, 0, 16].forEach((ox) => {
+      g.beginPath();
+      g.moveTo(cx + ox, fy + 6);
+      g.lineTo(cx + ox, fy + fh);
+      g.stroke();
+    });
+
+    // Subtle warm spill light onto the workbench when heater is ON
+    if (state.heaterOn) {
+      const spill = g.createRadialGradient(cx, baseY - 2, 6, cx, baseY + 6, 98);
+      spill.addColorStop(0, 'rgba(255, 148, 48, 0.24)');
+      spill.addColorStop(1, 'rgba(255, 120, 20, 0)');
+      g.fillStyle = spill;
+      g.beginPath();
+      g.ellipse(cx, baseY + 4, 98, 22, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // 5. Middle BOLTED BOILER FLANGE & COPPER BASE
+    const bGrad = g.createLinearGradient(cx - 72, 0, cx + 72, 0);
+    bGrad.addColorStop(0, '#6a3519');
+    bGrad.addColorStop(0.32, '#df8f56');
+    bGrad.addColorStop(0.55, '#f2bb88');
+    bGrad.addColorStop(0.85, '#8f4924');
+    bGrad.addColorStop(1, '#472210');
+    g.fillStyle = bGrad;
+    drawRoundedRect(g, cx - 70, chY - 30, 140, 32, 6);
+    g.fill();
+    drawPipeCollar(g, cx, chY, 160, 12);
+
+    // 6. Upper GLASS BOILING COLUMN (hypsometer core)
+    const colX = cx - 44;
+    const colY = chY - 122;
+    const colW = 88;
+    const colH = 92;
+
+    // Glass shell background
+    const glassCol = g.createLinearGradient(colX, 0, colX + colW, 0);
+    glassCol.addColorStop(0, 'rgba(195, 232, 238, 0.22)');
+    glassCol.addColorStop(0.5, 'rgba(225, 248, 250, 0.08)');
+    glassCol.addColorStop(1, 'rgba(195, 232, 238, 0.24)');
+    g.fillStyle = glassCol;
+    g.fillRect(colX, colY, colW, colH);
+
+    // Simmering water level inside the hypsometer
+    const liqPct = 0.56 + Math.sin(time * 2.4) * 0.03;
+    const liqH = colH * liqPct;
+    const liqTop = colY + colH - liqH;
+    g.save();
+    g.beginPath();
+    g.rect(colX + 2, colY + 2, colW - 4, colH - 4);
+    g.clip();
+    const wGrad = g.createLinearGradient(0, liqTop, 0, colY + colH);
+    wGrad.addColorStop(0, state.heaterOn ? 'rgba(255, 210, 118, 0.72)' : 'rgba(118, 208, 212, 0.65)');
+    wGrad.addColorStop(1, state.heaterOn ? 'rgba(218, 120, 42, 0.88)' : 'rgba(54, 134, 146, 0.85)');
+    g.fillStyle = wGrad;
+    g.fillRect(colX + 2, liqTop, colW - 4, liqH);
+    g.fillStyle = 'rgba(255, 250, 230, 0.45)';
+    g.fillRect(colX + 2, liqTop, colW - 4, 2.5);
+
+    // Boiling bubbles rising inside hypsometer column
+    g.fillStyle = 'rgba(255, 255, 245, 0.68)';
+    for (const b of state.machineBubbles) {
+      const by = colY + colH - 4 - b.p * (liqH - 6);
+      if (by < liqTop + 2) continue;
+      const bx = colX + colW * b.rx + Math.sin(time * 4.2 + b.w) * 2.2;
+      g.beginPath();
+      g.arc(bx, by, b.r, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Glass specular highlight strips
+    g.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    g.fillRect(colX + 8, colY + 4, 8, colH - 8);
+    g.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    g.fillRect(colX + colW - 12, colY + 4, 4, colH - 8);
+    g.restore();
+
+    // Brass cage tie-rods and top/bottom caps
+    drawPipeCollar(g, cx, colY + colH, colW + 22, 12);
+    drawPipeCollar(g, cx, colY, colW + 22, 12);
+    g.fillStyle = '#c8923f';
+    g.fillRect(colX - 4, colY, 4, colH);
+    g.fillRect(colX + colW, colY, 4, colH);
+    g.strokeStyle = 'rgba(220, 246, 250, 0.35)';
+    g.lineWidth = 1.2;
+    g.strokeRect(colX, colY, colW, colH);
+
+    // 7. Copper domed cap
+    const domeGrad = g.createRadialGradient(cx - 12, colY - 22, 6, cx, colY - 8, 52);
+    domeGrad.addColorStop(0, '#f3be8a');
+    domeGrad.addColorStop(0.55, '#c8733d');
+    domeGrad.addColorStop(1, '#5a2b12');
+    g.fillStyle = domeGrad;
+    g.beginPath();
+    g.arc(cx, colY - 2, 44, Math.PI, 0);
+    g.closePath();
+    g.fill();
+
+    // 8. MACHINE PRESSURE GAUGE (mounted on right side of column)
+    drawHorizontalPipe(g, cx + 44, cx + 78, colY + 46, 8, false);
+    drawMachinePressureGauge(g, cx + 80, colY + 46, 30, state.pressureBar, time);
+
+    // 9. Interactive Steam Valves
+    // Left intake valve
+    drawValveWheel(g, 526, 475, 16);
+    // Right relief valve (slightly rotates/pulses when venting)
+    g.save();
+    g.translate(754, 475);
+    if (state.valveVenting > 0) {
+      g.rotate(time * 9);
+    }
+    drawValveWheel(g, 0, 0, 16);
+    g.restore();
+
+    // Nameplate brass plaque on front of heating chamber flange
+    g.fillStyle = '#d9a44b';
+    drawRoundedRect(g, cx - 44, chY - 22, 88, 16, 3);
+    g.fill();
+    g.fillStyle = '#2d1c0c';
+    g.font = '700 8px ui-monospace, Consolas, monospace';
+    g.textAlign = 'center';
+    g.fillText('HYPSOMETER MK-I', cx, chY - 11);
+
+    g.restore();
+  }
+
+  function drawMachinePressureGauge(g, cx, cy, r, pressure, time) {
+    g.save();
+    // Brass bezel
+    const bezel = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    bezel.addColorStop(0, '#f2ca78');
+    bezel.addColorStop(0.5, '#b67d30');
+    bezel.addColorStop(1, '#754d19');
+    g.fillStyle = bezel;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fill();
+
+    // Dial face
+    g.fillStyle = '#f8eed8';
+    g.beginPath();
+    g.arc(cx, cy, r - 4, 0, Math.PI * 2);
+    g.fill();
+
+    const startA = Math.PI * 0.75;
+    const sweep = Math.PI * 1.5;
+    // Green safe zone (1.5 - 3.0 bar out of 5.0)
+    g.strokeStyle = 'rgba(72, 148, 82, 0.8)';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(cx, cy, r - 9, startA + sweep * 0.30, startA + sweep * 0.60);
+    g.stroke();
+    // Red danger zone (3.5 - 5.0 bar)
+    g.strokeStyle = 'rgba(196, 56, 40, 0.85)';
+    g.beginPath();
+    g.arc(cx, cy, r - 9, startA + sweep * 0.70, startA + sweep);
+    g.stroke();
+
+    // Needle (0..5 bar) with tiny live steam tremor
+    const clamped = Math.max(0, Math.min(5, pressure));
+    const tremor = Math.sin(time * 22) * (state.heaterOn ? 0.02 : 0.004);
+    const na = startA + sweep * (clamped / 5) + tremor;
+    g.strokeStyle = '#9c2419';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.lineTo(cx + Math.cos(na) * (r - 10), cy + Math.sin(na) * (r - 10));
+    g.stroke();
+
+    g.fillStyle = '#2d2015';
+    g.beginPath();
+    g.arc(cx, cy, 3, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = '#3d2a18';
+    g.font = '700 7px ui-monospace, Consolas, monospace';
+    g.textAlign = 'center';
+    g.fillText(`${pressure.toFixed(1)}`, cx, cy + 16);
+    g.restore();
+  }
+
+  function initMachineBubbles() {
+    const rng = createRng(9921);
+    state.machineBubbles = [];
+    for (let i = 0; i < 16; i++) {
+      state.machineBubbles.push({
+        rx: 0.14 + rng() * 0.72,
+        p: rng(),
+        speed: 0.45 + rng() * 0.55,
+        r: 1.8 + rng() * 2.8,
+        w: rng() * Math.PI * 2,
+      });
+    }
+  }
+
   function update(dt) {
     state.time += dt;
     state.gearTime += dt * (state.steamOn ? 1.0 : 0.12);
 
-    // Gentle humidity & pressure oscillation
-    state.targetHumidity = 48.0 + Math.sin(state.time * 0.35) * 1.8 + Math.cos(state.time * 0.17) * 0.9;
-    state.humidity += (state.targetHumidity - state.humidity) * Math.min(1, dt * 1.5);
-    state.pressureBar = state.steamOn
-      ? 2.35 + Math.sin(state.time * 0.9) * 0.18
-      : 0.4 + Math.sin(state.time * 0.4) * 0.05;
+    if (state.valveVenting > 0) {
+      state.valveVenting = Math.max(0, state.valveVenting - dt);
+    }
+
+    // Heating chamber drives boiler temperature & pressure
+    const targetTemp = state.heaterOn ? 98.0 : 42.0;
+    state.boilerTemp += (targetTemp - state.boilerTemp) * Math.min(1, dt * 0.45);
+
+    let targetPressure = 0.35;
+    if (state.heaterOn) {
+      targetPressure = state.steamOn ? 2.65 : 1.75;
+    } else if (state.steamOn) {
+      targetPressure = 1.05;
+    }
+    if (state.valveVenting > 0) {
+      targetPressure = Math.max(0.4, targetPressure - 1.35);
+      // Burst steam from right relief valve nozzle
+      if (Math.random() < 0.75) {
+        spawnSteamPuff(766, 420);
+      }
+    }
+    state.pressureBar += (targetPressure - state.pressureBar) * Math.min(1, dt * 1.15);
+
+    // Gentle humidity drift influenced by steam output
+    state.targetHumidity = (state.steamOn ? 49.0 : 45.2) + Math.sin(state.time * 0.35) * 1.4;
+    state.humidity += (state.targetHumidity - state.humidity) * Math.min(1, dt * 1.2);
+
+    // Animate boiling bubbles inside the hypsometer machine
+    const boilRate = state.heaterOn ? 1.25 : 0.25;
+    for (const b of state.machineBubbles) {
+      b.p += b.speed * boilRate * dt;
+      if (b.p > 1) b.p -= 1;
+    }
 
     // Animate bubbles rising inside all glass tubes
     for (const b of state.bubbles) {
@@ -1655,6 +2055,9 @@
     if (statusHumidity) {
       statusHumidity.textContent = `Workshop RH: ${state.humidity.toFixed(1)}%`;
     }
+    if (statusTemp) {
+      statusTemp.textContent = `Boiler: ${Math.round(state.boilerTemp)}°C`;
+    }
     if (statusSteam) {
       statusSteam.textContent = `Pressure: ${state.pressureBar.toFixed(1)} bar`;
     }
@@ -1680,8 +2083,11 @@
       drawGlassTubeLiquid(ctx, tube, idx, state.time);
     });
 
-    // 5. Analog brass hypometer dial
+    // 5. Analog brass wall hypometer dial
     drawHypometerGauge(ctx, 640, 226, 62, state.humidity, state.time);
+
+    // 5b. Main Benchtop Hypsometer Machine (Heating Chamber, Boiler, Pressure Gauge, Valves)
+    drawHypsometerMachine(ctx, state.time);
 
     // 6. Steam puffs from exhaust valves
     drawSteamPuffs(ctx);
@@ -1701,7 +2107,7 @@
     ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
     ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L1 · STEAMPUNK WORKSHOP · TABLES · PIPES · GEARS · GLASS TUBES', 20, WORLD.height - 15);
+    ctx.fillText('L1 · PHASE 3: HYPSOMETER MACHINE · HEATER · PRESSURE GAUGE · VALVES', 20, WORLD.height - 15);
     ctx.restore();
 
     if (!state.running) {
@@ -1735,6 +2141,10 @@
   // ---------- Controls & Events ----------
 
   function syncHud() {
+    if (toggleHeaterBtn) {
+      toggleHeaterBtn.textContent = state.heaterOn ? 'Heater: On' : 'Heater: Off';
+      toggleHeaterBtn.setAttribute('aria-pressed', String(state.heaterOn));
+    }
     if (toggleSteamBtn) {
       toggleSteamBtn.textContent = state.steamOn ? 'Steam: On' : 'Steam: Off';
       toggleSteamBtn.setAttribute('aria-pressed', String(state.steamOn));
@@ -1750,6 +2160,18 @@
     if (statusState) {
       statusState.textContent = state.running ? 'Running' : 'Paused';
       statusState.classList.toggle('status-pill--paused', !state.running);
+    }
+  }
+
+  function toggleHeater() {
+    state.heaterOn = !state.heaterOn;
+    syncHud();
+  }
+
+  function ventValve() {
+    state.valveVenting = 1.6;
+    for (let i = 0; i < 4; i++) {
+      spawnSteamPuff(766, 420);
     }
   }
 
@@ -1772,13 +2194,17 @@
     state.time = 0;
     state.gearTime = 0;
     state.humidity = 48.0;
+    state.boilerTemp = 94.0;
     state.pressureBar = 2.4;
     state.lampOn = true;
     state.steamOn = true;
+    state.heaterOn = true;
+    state.valveVenting = 0;
     state.running = true;
     state.steamPuffs = [];
     initDustMotes();
     initBubbles();
+    initMachineBubbles();
     initWoodShavings();
     buildStaticWorkshop();
     syncHud();
@@ -1805,11 +2231,19 @@
   }
 
   canvas.addEventListener('pointermove', updatePointer);
+  canvas.addEventListener('click', () => {
+    const hs = state.hoveredHotspot;
+    if (!hs) return;
+    if (hs.id === 'heaterChamber') toggleHeater();
+    else if (hs.id === 'releaseValve') ventValve();
+  });
   canvas.addEventListener('pointerleave', () => {
     state.pointer.inside = false;
     state.hoveredHotspot = null;
   });
 
+  if (toggleHeaterBtn) toggleHeaterBtn.addEventListener('click', toggleHeater);
+  if (ventValveBtn) ventValveBtn.addEventListener('click', ventValve);
   if (toggleSteamBtn) toggleSteamBtn.addEventListener('click', toggleSteam);
   if (toggleLampBtn) toggleLampBtn.addEventListener('click', toggleLamp);
   if (togglePauseBtn) togglePauseBtn.addEventListener('click', togglePause);
@@ -1821,6 +2255,10 @@
     if (event.code === 'Space') {
       event.preventDefault();
       togglePause();
+    } else if (key === 'h') {
+      toggleHeater();
+    } else if (key === 'v') {
+      ventValve();
     } else if (key === 'l') {
       toggleLamp();
     } else if (key === 's') {
@@ -1835,6 +2273,7 @@
   // Initialize & start
   initDustMotes();
   initBubbles();
+  initMachineBubbles();
   initWoodShavings();
   buildStaticWorkshop();
   resizeCanvas();
@@ -1845,6 +2284,8 @@
     state,
     gears: GEARS,
     glassTubes: GLASS_TUBES,
+    toggleHeater,
+    ventValve,
     toggleSteam,
     toggleLamp,
     togglePause,
