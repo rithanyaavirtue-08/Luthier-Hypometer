@@ -26,6 +26,7 @@
   const statusRes = document.getElementById('statusRes');
   const statusHumidity = document.getElementById('statusHumidity');
   const statusTemp = document.getElementById('statusTemp');
+  const statusBoil = document.getElementById('statusBoil');
   const statusHeat = document.getElementById('statusHeat');
   const statusSteam = document.getElementById('statusSteam');
 
@@ -141,12 +142,12 @@
     },
     {
       id: 'hypsometer',
-      label: 'Main Hypsometer Machine',
-      detail: 'Primary steam boiler & boiling-point column.',
-      x: 540,
-      y: 312,
-      w: 200,
-      h: 242,
+      label: 'Hypsometer Glass Tube',
+      detail: 'Click or press B to heat to boiling (100°C+).',
+      x: 586,
+      y: 318,
+      w: 108,
+      h: 120,
     },
     {
       id: 'workbench',
@@ -262,8 +263,8 @@
   const state = {
     level: 1,
     levelName: 'Steampunk Workshop',
-    phase: 4,
-    phaseName: 'Game Controls',
+    phase: 5,
+    phaseName: 'Heating System',
     running: true,
     lampOn: true,
     steamOn: true,
@@ -1843,30 +1844,73 @@
     g.fillStyle = glassCol;
     g.fillRect(colX, colY, colW, colH);
 
-    // Simmering water level inside the hypsometer
-    const liqPct = 0.56 + Math.sin(time * 2.4) * 0.03;
+    // Simmering / boiling water level inside the hypsometer glass tube
+    const heatNorm = Math.max(0, Math.min(1, (state.boilerTemp - 40) / 70)); // 0 at 40°C, 1 at 110°C
+    const isBoiling = state.boilerTemp >= 99.5;
+    const isSimmering = state.boilerTemp >= 90;
+    const waveAmp = isBoiling ? 3.2 : isSimmering ? 1.8 : 0.7;
+    const liqPct = 0.56 + Math.sin(time * (isBoiling ? 8.5 : 2.6)) * 0.025 * (waveAmp / 1.8);
     const liqH = colH * liqPct;
     const liqTop = colY + colH - liqH;
     g.save();
     g.beginPath();
     g.rect(colX + 2, colY + 2, colW - 4, colH - 4);
     g.clip();
+
+    // Smooth liquid color shift: cool teal -> warm amber -> glowing boiling gold-orange
+    const rTop = Math.round(118 + heatNorm * 137);
+    const gTop = Math.round(208 - heatNorm * 12);
+    const bTop = Math.round(212 - heatNorm * 134);
+    const rBot = Math.round(54 + heatNorm * 176);
+    const gBot = Math.round(134 - heatNorm * 28);
+    const bBot = Math.round(146 - heatNorm * 116);
     const wGrad = g.createLinearGradient(0, liqTop, 0, colY + colH);
-    wGrad.addColorStop(0, state.heaterOn ? 'rgba(255, 210, 118, 0.72)' : 'rgba(118, 208, 212, 0.65)');
-    wGrad.addColorStop(1, state.heaterOn ? 'rgba(218, 120, 42, 0.88)' : 'rgba(54, 134, 146, 0.85)');
+    wGrad.addColorStop(0, `rgba(${rTop}, ${gTop}, ${bTop}, 0.76)`);
+    wGrad.addColorStop(1, `rgba(${rBot}, ${gBot}, ${bBot}, 0.90)`);
     g.fillStyle = wGrad;
     g.fillRect(colX + 2, liqTop, colW - 4, liqH);
-    g.fillStyle = 'rgba(255, 250, 230, 0.45)';
-    g.fillRect(colX + 2, liqTop, colW - 4, 2.5);
+
+    // Heating coil shimmer glow at the bottom of the glass tube when heater is ON
+    if (state.heaterOn) {
+      const coilPulse = 0.55 + 0.45 * Math.sin(time * 8.5);
+      const coilGlow = g.createRadialGradient(cx, colY + colH - 4, 6, cx, colY + colH - 4, 48);
+      coilGlow.addColorStop(0, `rgba(255, 220, 120, ${(0.45 * coilPulse).toFixed(2)})`);
+      coilGlow.addColorStop(1, 'rgba(255, 110, 20, 0)');
+      g.fillStyle = coilGlow;
+      g.fillRect(colX + 2, colY + colH - 36, colW - 4, 34);
+    }
+
+    // Boiling meniscus wave & froth
+    g.strokeStyle = isBoiling ? 'rgba(255, 252, 232, 0.85)' : 'rgba(255, 250, 230, 0.45)';
+    g.lineWidth = isBoiling ? 3.2 : 2.2;
+    g.beginPath();
+    for (let px = colX + 2; px <= colX + colW - 2; px += 4) {
+      const wy = liqTop + Math.sin(time * (isBoiling ? 12 : 4) + px * 0.16) * waveAmp;
+      if (px === colX + 2) g.moveTo(px, wy);
+      else g.lineTo(px, wy);
+    }
+    g.stroke();
+
+    // Soft rising steam mist inside upper half of the glass tube when hot
+    if (heatNorm > 0.45) {
+      const mistAlpha = (heatNorm - 0.45) * 0.55;
+      const mistGrad = g.createLinearGradient(0, colY, 0, liqTop);
+      mistGrad.addColorStop(0, `rgba(248, 244, 234, ${(mistAlpha * 0.85).toFixed(2)})`);
+      mistGrad.addColorStop(1, `rgba(248, 244, 234, ${(mistAlpha * 0.15).toFixed(2)})`);
+      g.fillStyle = mistGrad;
+      g.fillRect(colX + 2, colY + 2, colW - 4, Math.max(0, liqTop - colY - 2));
+    }
 
     // Boiling bubbles rising inside hypsometer column
-    g.fillStyle = 'rgba(255, 255, 245, 0.68)';
-    for (const b of state.machineBubbles) {
+    g.fillStyle = isBoiling ? 'rgba(255, 255, 250, 0.88)' : 'rgba(255, 255, 245, 0.68)';
+    const bubbleCount = isBoiling ? state.machineBubbles.length : Math.floor(state.machineBubbles.length * 0.65);
+    for (let i = 0; i < bubbleCount; i++) {
+      const b = state.machineBubbles[i];
       const by = colY + colH - 4 - b.p * (liqH - 6);
       if (by < liqTop + 2) continue;
-      const bx = colX + colW * b.rx + Math.sin(time * 4.2 + b.w) * 2.2;
+      const bx = colX + colW * b.rx + Math.sin(time * (isBoiling ? 9.5 : 4.2) + b.w) * (isBoiling ? 3.2 : 2.0);
       g.beginPath();
-      g.arc(bx, by, b.r, 0, Math.PI * 2);
+      g.arc(bx, by, isBoiling ? b.r * 1.15 : b.r, 0, Math.PI * 2);
       g.fill();
     }
 
@@ -1902,6 +1946,9 @@
     drawHorizontalPipe(g, cx + 44, cx + 78, colY + 46, 8, false);
     drawMachinePressureGauge(g, cx + 80, colY + 46, 30, state.pressureBar, time);
 
+    // 8b. GLASS THERMOMETER (mounted on left side of boiling column)
+    drawGlassThermometer(g, cx - 72, colY + 4, 84, state.boilerTemp);
+
     // 9. Interactive Steam Valves
     // Left intake valve (rotates smoothly to open/closed position)
     g.save();
@@ -1934,6 +1981,62 @@
     g.fillText('HYPSOMETER MK-I', cx, chY - 11);
 
     g.restore();
+  }
+
+  function drawGlassThermometer(g, x, y, h, tempC) {
+    g.save();
+    const clamped = Math.max(20, Math.min(120, tempC));
+    const pct = (clamped - 20) / 100;
+    const fillH = Math.max(4, (h - 14) * pct);
+
+    // Brass mounting bracket
+    g.fillStyle = '#8b6120';
+    g.fillRect(x + 8, y + 18, 22, 6);
+    g.fillRect(x + 8, y + h - 22, 22, 6);
+
+    // Glass stem
+    g.fillStyle = 'rgba(230, 245, 248, 0.28)';
+    drawRoundedRect(g, x, y, 12, h, 6);
+    g.fill();
+    g.strokeStyle = 'rgba(220, 244, 248, 0.55)';
+    g.lineWidth = 1.2;
+    g.stroke();
+
+    // Mercury/alcohol column
+    const colColor = tempC >= 99.5 ? '#ff3f2c' : tempC >= 80 ? '#e86a2c' : '#4fa4c4';
+    g.fillStyle = colColor;
+    g.fillRect(x + 3.5, y + h - 6 - fillH, 5, fillH);
+
+    // Bottom bulb
+    g.fillStyle = '#b88232';
+    g.beginPath();
+    g.arc(x + 6, y + h + 2, 10, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = colColor;
+    g.beginPath();
+    g.arc(x + 6, y + h + 2, 7.5, 0, Math.PI * 2);
+    g.fill();
+
+    // Temperature pill readout beside thermometer
+    const label = `${Math.round(tempC)}°C`;
+    g.fillStyle = 'rgba(24, 16, 11, 0.9)';
+    drawRoundedRect(g, x - 44, y + h / 2 - 11, 38, 22, 5);
+    g.fill();
+    g.strokeStyle = tempC >= 99.5 ? '#ff6a3d' : '#c8923f';
+    g.lineWidth = 1.2;
+    g.stroke();
+    g.fillStyle = tempC >= 99.5 ? '#ffbc8a' : '#f2be6b';
+    g.font = '700 10px ui-monospace, Consolas, monospace';
+    g.textAlign = 'center';
+    g.fillText(label, x - 25, y + h / 2 + 3.5);
+    g.restore();
+  }
+
+  function getBoilingStateLabel(tempC) {
+    if (tempC >= 99.5) return 'BOILING!';
+    if (tempC >= 90) return 'SIMMERING';
+    if (tempC >= 60) return 'WARMING';
+    return 'COOL';
   }
 
   function drawMachinePressureGauge(g, cx, cy, r, pressure, time) {
@@ -2157,6 +2260,9 @@
     if (statusTemp) {
       statusTemp.textContent = `Boiler: ${Math.round(state.boilerTemp)}°C`;
     }
+    if (statusBoil) {
+      statusBoil.textContent = `State: ${getBoilingStateLabel(state.boilerTemp)}`;
+    }
     if (statusHeat) {
       statusHeat.textContent = `Heat: ${state.heaterOn ? state.heatLevel : 0}/5`;
     }
@@ -2210,7 +2316,7 @@
     ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
     ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L1 · PHASE 4: GAME CONTROLS · CLICK MACHINE PARTS OR USE KEYS', 20, WORLD.height - 15);
+    ctx.fillText('L1 · PHASE 5: HEATING SYSTEM · TEMPERATURE & BOILING ANIMATIONS', 20, WORLD.height - 15);
     ctx.restore();
 
     if (!state.running) {
@@ -2264,6 +2370,13 @@
       statusState.textContent = state.running ? 'Running' : 'Paused';
       statusState.classList.toggle('status-pill--paused', !state.running);
     }
+  }
+
+  function heatToBoil() {
+    state.heaterOn = true;
+    state.heatLevel = 5;
+    showToast('Heating Glass Tube to BOIL (5/5)');
+    syncHud();
   }
 
   function toggleHeater() {
@@ -2382,6 +2495,7 @@
     else if (hs.id === 'machineGauge') tapGauge();
     else if (hs.id === 'gears') toggleSteam();
     else if (hs.id === 'tubes') purgeTubes();
+    else if (hs.id === 'hypsometer') heatToBoil();
     else if (hs.id === 'hypometer') showToast(`Hypometer: ${state.humidity.toFixed(1)}% RH`);
   });
   canvas.addEventListener('pointerleave', () => {
@@ -2411,6 +2525,8 @@
       adjustHeat(-1);
     } else if (key === 'h') {
       toggleHeater();
+    } else if (key === 'b') {
+      heatToBoil();
     } else if (key === 'i') {
       toggleIntakeValve();
     } else if (key === 'v') {
