@@ -13,10 +13,10 @@
   <div class="app-shell">
     <header class="hud-bar">
       <div class="title-group">
-        <span class="level-badge">Level 1</span>
+        <span class="level-badge">Level 2</span>
         <div class="title-text">
           <h1>Luthiyar Hypometer</h1>
-          <p class="subtitle">Phase 7: Measurement System &middot; Vertical Shafts, Elevation &amp; Progress</p>
+          <p class="subtitle">Dual Pressure Challenge &middot; Phase 8: Soundboard Controls</p>
         </div>
       </div>
 
@@ -55,6 +55,35 @@
         </canvas>
       </div>
     </main>
+
+    <section class="soundboard-panel" aria-label="Soundboard Machine Controls">
+      <div class="soundboard-sliders">
+        <label class="sb-control">
+          <span class="sb-label">Heat Level <strong id="valHeat">3/5</strong></span>
+          <input id="sliderHeat" type="range" min="1" max="5" step="1" value="3" />
+        </label>
+        <label class="sb-control">
+          <span class="sb-label">Intake Flow <strong id="valIntake">60%</strong></span>
+          <input id="sliderIntake" type="range" min="0" max="100" step="5" value="60" />
+        </label>
+        <label class="sb-control">
+          <span class="sb-label">Relief Trim <strong id="valRelief">25%</strong></span>
+          <input id="sliderRelief" type="range" min="0" max="100" step="5" value="25" />
+        </label>
+      </div>
+
+      <div class="soundboard-knobs">
+        <button id="knobPressure" class="knob-btn" type="button" title="Click to adjust Pressure Trim">
+          <span class="knob-dial" id="knobPressureDial"></span>
+          <span class="knob-caption">Press. Trim <strong id="valTrim">+0.0</strong></span>
+        </button>
+        <button id="knobDamp" class="knob-btn" type="button" title="Click to adjust Damping">
+          <span class="knob-dial" id="knobDampDial"></span>
+          <span class="knob-caption">Damping <strong id="valDamp">50%</strong></span>
+        </button>
+        <span id="balanceBadge" class="balance-badge balance-badge--ok">BALANCE: OPTIMAL</span>
+      </div>
+    </section>
 
     <footer class="status-bar">
       <div class="status-items">

@@ -33,6 +33,19 @@
   const statusSteam = document.getElementById('statusSteam');
   const statusElevation = document.getElementById('statusElevation');
   const statusMeasure = document.getElementById('statusMeasure');
+  const sliderHeat = document.getElementById('sliderHeat');
+  const sliderIntake = document.getElementById('sliderIntake');
+  const sliderRelief = document.getElementById('sliderRelief');
+  const valHeat = document.getElementById('valHeat');
+  const valIntake = document.getElementById('valIntake');
+  const valRelief = document.getElementById('valRelief');
+  const knobPressure = document.getElementById('knobPressure');
+  const knobPressureDial = document.getElementById('knobPressureDial');
+  const valTrim = document.getElementById('valTrim');
+  const knobDamp = document.getElementById('knobDamp');
+  const knobDampDial = document.getElementById('knobDampDial');
+  const valDamp = document.getElementById('valDamp');
+  const balanceBadge = document.getElementById('balanceBadge');
 
   // Interactive steampunk workshop inspection hotspots
   const HOTSPOTS = [
@@ -283,15 +296,19 @@
 
   // Core game state
   const state = {
-    level: 1,
-    levelName: 'Steampunk Workshop',
-    phase: 7,
-    phaseName: 'Measurement System',
+    level: 2,
+    levelName: 'Dual Pressure Challenge',
+    phase: 8,
+    phaseName: 'Soundboard Controls',
     running: true,
     lampOn: true,
     steamOn: true,
     heaterOn: true,
     heatLevel: 3, // 1..5
+    intakeFlow: 60, // 0..100%
+    reliefTrim: 25, // 0..100%
+    pressureTrim: 0.0, // -1.0..+1.0 bar
+    damping: 50, // 0..100%
     intakeOpen: true,
     intakeWheelAngle: 0,
     pressureBoost: 0,
@@ -2335,14 +2352,18 @@
     const targetTemp = state.heaterOn ? 70 + state.heatLevel * 9.5 : 40.0;
     state.boilerTemp += (targetTemp - state.boilerTemp) * Math.min(1, dt * 0.55);
 
+    // Soundboard-balanced target pressure
     let targetPressure = 0.3;
     if (state.heaterOn) {
-      targetPressure = (0.9 + state.heatLevel * 0.42) * (state.intakeOpen ? 1.0 : 0.65);
-      if (state.steamOn) targetPressure += 0.35;
+      targetPressure = 0.85 + state.heatLevel * 0.36;
+      targetPressure += (state.intakeFlow / 100) * 1.15;
+      targetPressure -= (state.reliefTrim / 100) * 0.95;
+      targetPressure += state.pressureTrim;
+      if (state.steamOn) targetPressure += 0.25;
     } else if (state.steamOn && state.intakeOpen) {
-      targetPressure = 1.05;
+      targetPressure = 0.85 + (state.intakeFlow / 100) * 0.4;
     }
-    targetPressure = Math.min(4.8, targetPressure + state.pressureBoost);
+    targetPressure = Math.max(0.2, Math.min(4.8, targetPressure + state.pressureBoost));
     if (state.valveVenting > 0) {
       state.pressureBoost = Math.max(0, state.pressureBoost - dt * 1.4);
       targetPressure = Math.max(0.35, targetPressure - 1.5);
@@ -2350,7 +2371,8 @@
         spawnSteamPuff(766, 420);
       }
     }
-    state.pressureBar += (targetPressure - state.pressureBar) * Math.min(1, dt * 1.6);
+    const respRate = 0.6 + (1 - state.damping / 100) * 2.2;
+    state.pressureBar += (targetPressure - state.pressureBar) * Math.min(1, dt * respRate);
 
     // Elevation measurement progress simulation
     if (state.measuring) {
@@ -2441,6 +2463,18 @@
       statusElevation.textContent =
         state.measuredElevation !== null ? `Elevation: ${state.measuredElevation} m` : 'Elevation: -- m';
     }
+    if (balanceBadge) {
+      if (state.pressureBar >= 3.5) {
+        balanceBadge.textContent = 'BALANCE: HIGH!';
+        balanceBadge.className = 'balance-badge balance-badge--high';
+      } else if (state.pressureBar < 1.5) {
+        balanceBadge.textContent = 'BALANCE: LOW';
+        balanceBadge.className = 'balance-badge balance-badge--low';
+      } else {
+        balanceBadge.textContent = 'BALANCE: OPTIMAL';
+        balanceBadge.className = 'balance-badge balance-badge--ok';
+      }
+    }
     if (statusMeasure) {
       statusMeasure.textContent = `Measure: ${Math.round(state.measureProgress * 100)}%`;
     }
@@ -2513,7 +2547,7 @@
     ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
     ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L1 · PHASE 7: MEASUREMENT SYSTEM · SHAFTS, ELEVATION & PROGRESS', 20, WORLD.height - 15);
+    ctx.fillText('L2 · PHASE 8: SOUNDBOARD CONTROLS · SLIDERS & ADJUSTMENT KNOBS', 20, WORLD.height - 15);
     ctx.restore();
 
     if (!state.running) {
@@ -2566,6 +2600,23 @@
     if (statusState) {
       statusState.textContent = state.running ? 'Running' : 'Paused';
       statusState.classList.toggle('status-pill--paused', !state.running);
+    }
+    if (sliderHeat) sliderHeat.value = String(state.heatLevel);
+    if (valHeat) valHeat.textContent = `${state.heatLevel}/5`;
+    if (sliderIntake) sliderIntake.value = String(state.intakeFlow);
+    if (valIntake) valIntake.textContent = `${state.intakeFlow}%`;
+    if (sliderRelief) sliderRelief.value = String(state.reliefTrim);
+    if (valRelief) valRelief.textContent = `${state.reliefTrim}%`;
+    if (valTrim) {
+      const sign = state.pressureTrim >= 0 ? '+' : '';
+      valTrim.textContent = `${sign}${state.pressureTrim.toFixed(1)}`;
+    }
+    if (knobPressureDial) {
+      knobPressureDial.style.transform = `rotate(${state.pressureTrim * 120}deg)`;
+    }
+    if (valDamp) valDamp.textContent = `${state.damping}%`;
+    if (knobDampDial) {
+      knobDampDial.style.transform = `rotate(${(state.damping - 50) * 2.4}deg)`;
     }
   }
 
@@ -2643,6 +2694,10 @@
     state.boilerTemp = 94.0;
     state.pressureBar = 2.4;
     state.heatLevel = 3;
+    state.intakeFlow = 60;
+    state.reliefTrim = 25;
+    state.pressureTrim = 0.0;
+    state.damping = 50;
     state.intakeOpen = true;
     state.intakeWheelAngle = 0;
     state.pressureBoost = 0;
@@ -2713,6 +2768,43 @@
   if (boostPressureBtn) boostPressureBtn.addEventListener('click', boostPressure);
   if (ventValveBtn) ventValveBtn.addEventListener('click', ventValve);
   if (measureBtn) measureBtn.addEventListener('click', startMeasurement);
+  if (sliderHeat) {
+    sliderHeat.addEventListener('input', (e) => {
+      state.heaterOn = true;
+      state.heatLevel = Number(e.target.value);
+      syncHud();
+    });
+  }
+  if (sliderIntake) {
+    sliderIntake.addEventListener('input', (e) => {
+      state.intakeFlow = Number(e.target.value);
+      syncHud();
+    });
+  }
+  if (sliderRelief) {
+    sliderRelief.addEventListener('input', (e) => {
+      state.reliefTrim = Number(e.target.value);
+      syncHud();
+    });
+  }
+  if (knobPressure) {
+    knobPressure.addEventListener('click', () => {
+      const steps = [-0.8, -0.4, 0.0, 0.4, 0.8];
+      const curIdx = steps.findIndex((v) => Math.abs(v - state.pressureTrim) < 0.05);
+      state.pressureTrim = steps[(curIdx + 1) % steps.length];
+      showToast(`Pressure Trim: ${state.pressureTrim >= 0 ? '+' : ''}${state.pressureTrim.toFixed(1)} bar`);
+      syncHud();
+    });
+  }
+  if (knobDamp) {
+    knobDamp.addEventListener('click', () => {
+      const steps = [25, 50, 75, 100];
+      const curIdx = steps.indexOf(state.damping);
+      state.damping = steps[(curIdx + 1) % steps.length];
+      showToast(`Gauge Damping: ${state.damping}%`);
+      syncHud();
+    });
+  }
   if (toggleSteamBtn) toggleSteamBtn.addEventListener('click', toggleSteam);
   if (toggleLampBtn) toggleLampBtn.addEventListener('click', toggleLamp);
   if (togglePauseBtn) togglePauseBtn.addEventListener('click', togglePause);
