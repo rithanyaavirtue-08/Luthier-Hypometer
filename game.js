@@ -31,6 +31,8 @@
   const statusBoil = document.getElementById('statusBoil');
   const statusHeat = document.getElementById('statusHeat');
   const statusSteam = document.getElementById('statusSteam');
+  const statusEnergy = document.getElementById('statusEnergy');
+  const statusTime = document.getElementById('statusTime');
   const statusElevation = document.getElementById('statusElevation');
   const statusMeasure = document.getElementById('statusMeasure');
   const sliderHeat = document.getElementById('sliderHeat');
@@ -298,12 +300,15 @@
   const state = {
     level: 2,
     levelName: 'Dual Pressure Challenge',
-    phase: 8,
-    phaseName: 'Soundboard Controls',
+    phase: 9,
+    phaseName: 'Resource System',
     running: true,
     lampOn: true,
     steamOn: true,
     heaterOn: true,
+    energy: 100.0, // 0..100%
+    remainingTime: 180.0, // seconds (03:00)
+    timeUp: false,
     heatLevel: 3, // 1..5
     intakeFlow: 60, // 0..100%
     reliefTrim: 25, // 0..100%
@@ -2348,6 +2353,30 @@
       if (rp.age >= rp.maxAge) state.ripples.splice(i, 1);
     }
 
+    // Update energy resource (drains when heater is ON, recharges gently when OFF)
+    if (state.heaterOn) {
+      const drainRate = 0.6 + state.heatLevel * 0.45; // % per sec
+      state.energy = Math.max(0, state.energy - drainRate * dt);
+      if (state.energy <= 0) {
+        state.heaterOn = false;
+        showToast('Energy Depleted — Heater OFF to Recharge', 2.4);
+        syncHud();
+      }
+    } else {
+      state.energy = Math.min(100, state.energy + 3.8 * dt);
+    }
+
+    // Countdown remaining challenge time
+    if (state.remainingTime > 0) {
+      state.remainingTime = Math.max(0, state.remainingTime - dt);
+      if (state.remainingTime <= 0 && !state.timeUp) {
+        state.timeUp = true;
+        state.running = false;
+        showToast('Time Up! Press R to Restart', 3.0);
+        syncHud();
+      }
+    }
+
     // Heating chamber drives boiler temperature & pressure
     const targetTemp = state.heaterOn ? 70 + state.heatLevel * 9.5 : 40.0;
     state.boilerTemp += (targetTemp - state.boilerTemp) * Math.min(1, dt * 0.55);
@@ -2459,6 +2488,18 @@
         : `Pressure: ${state.pressureBar.toFixed(1)} bar`;
       statusSteam.style.color = high ? '#ff8b70' : '';
     }
+    if (statusEnergy) {
+      const eVal = Math.round(state.energy);
+      statusEnergy.textContent = `Energy: ${eVal}%`;
+      statusEnergy.style.color = eVal <= 20 ? '#ff8b70' : eVal <= 45 ? '#f2be6b' : '';
+    }
+    if (statusTime) {
+      const secs = Math.ceil(state.remainingTime);
+      const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+      const ss = String(secs % 60).padStart(2, '0');
+      statusTime.textContent = `Time: ${mm}:${ss}`;
+      statusTime.style.color = secs <= 30 ? '#ff8b70' : '';
+    }
     if (statusElevation) {
       statusElevation.textContent =
         state.measuredElevation !== null ? `Elevation: ${state.measuredElevation} m` : 'Elevation: -- m';
@@ -2547,7 +2588,7 @@
     ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
     ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L2 · PHASE 8: SOUNDBOARD CONTROLS · SLIDERS & ADJUSTMENT KNOBS', 20, WORLD.height - 15);
+    ctx.fillText('L2 · PHASE 9: RESOURCE SYSTEM · TEMP, PRESSURE, ENERGY & TIME', 20, WORLD.height - 15);
     ctx.restore();
 
     if (!state.running) {
@@ -2693,6 +2734,9 @@
     state.humidity = 48.0;
     state.boilerTemp = 94.0;
     state.pressureBar = 2.4;
+    state.energy = 100.0;
+    state.remainingTime = 180.0;
+    state.timeUp = false;
     state.heatLevel = 3;
     state.intakeFlow = 60;
     state.reliefTrim = 25;
