@@ -16,6 +16,7 @@
 
   // HUD elements
   const toggleHeaterBtn = document.getElementById('toggleHeaterBtn');
+  const boostPressureBtn = document.getElementById('boostPressureBtn');
   const ventValveBtn = document.getElementById('ventValveBtn');
   const toggleSteamBtn = document.getElementById('toggleSteamBtn');
   const toggleLampBtn = document.getElementById('toggleLampBtn');
@@ -263,8 +264,8 @@
   const state = {
     level: 1,
     levelName: 'Steampunk Workshop',
-    phase: 5,
-    phaseName: 'Heating System',
+    phase: 6,
+    phaseName: 'Pressure System',
     running: true,
     lampOn: true,
     steamOn: true,
@@ -272,6 +273,7 @@
     heatLevel: 3, // 1..5
     intakeOpen: true,
     intakeWheelAngle: 0,
+    pressureBoost: 0,
     valveVenting: 0,
     gaugeTapTimer: 0,
     tubeSurgeTimer: 0,
@@ -2040,11 +2042,25 @@
   }
 
   function drawMachinePressureGauge(g, cx, cy, r, pressure, time) {
+    const isDanger = pressure >= 3.5;
     g.save();
-    // Brass bezel
+
+    // Pulsing red warning halo when pressure is too high
+    if (isDanger) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 10);
+      const warnGlow = g.createRadialGradient(cx, cy, r - 4, cx, cy, r + 16 + pulse * 6);
+      warnGlow.addColorStop(0, `rgba(255, 68, 44, ${(0.55 * pulse + 0.2).toFixed(2)})`);
+      warnGlow.addColorStop(1, 'rgba(255, 48, 28, 0)');
+      g.fillStyle = warnGlow;
+      g.beginPath();
+      g.arc(cx, cy, r + 22, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Brass bezel (tints red-rimmed on danger)
     const bezel = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-    bezel.addColorStop(0, '#f2ca78');
-    bezel.addColorStop(0.5, '#b67d30');
+    bezel.addColorStop(0, isDanger ? '#ff8b70' : '#f2ca78');
+    bezel.addColorStop(0.5, isDanger ? '#b83724' : '#b67d30');
     bezel.addColorStop(1, '#754d19');
     g.fillStyle = bezel;
     g.beginPath();
@@ -2196,13 +2212,20 @@
     } else if (state.steamOn && state.intakeOpen) {
       targetPressure = 1.05;
     }
+    targetPressure = Math.min(4.8, targetPressure + state.pressureBoost);
     if (state.valveVenting > 0) {
-      targetPressure = Math.max(0.35, targetPressure - 1.45);
+      state.pressureBoost = Math.max(0, state.pressureBoost - dt * 1.4);
+      targetPressure = Math.max(0.35, targetPressure - 1.5);
       if (Math.random() < 0.78) {
         spawnSteamPuff(766, 420);
       }
     }
-    state.pressureBar += (targetPressure - state.pressureBar) * Math.min(1, dt * 1.2);
+    state.pressureBar += (targetPressure - state.pressureBar) * Math.min(1, dt * 1.6);
+
+    // Extra safety steam hiss if over-pressurized
+    if (state.pressureBar >= 3.8 && Math.random() < 0.45) {
+      spawnSteamPuff(640, 304);
+    }
 
     // Gentle humidity drift influenced by steam output & glass tube purge
     state.targetHumidity = (state.steamOn ? 49.0 : 45.2) + Math.sin(state.time * 0.35) * 1.4;
@@ -2267,7 +2290,11 @@
       statusHeat.textContent = `Heat: ${state.heaterOn ? state.heatLevel : 0}/5`;
     }
     if (statusSteam) {
-      statusSteam.textContent = `Pressure: ${state.pressureBar.toFixed(1)} bar`;
+      const high = state.pressureBar >= 3.5;
+      statusSteam.textContent = high
+        ? `Pressure: ${state.pressureBar.toFixed(1)} bar · HIGH!`
+        : `Pressure: ${state.pressureBar.toFixed(1)} bar`;
+      statusSteam.style.color = high ? '#ff8b70' : '';
     }
   }
 
@@ -2307,7 +2334,26 @@
     drawDustMotes(ctx, state.time);
     drawLightingOverlay(ctx, state.lampOn);
 
-    // 9. Inspection hover tooltip & Phase 4 click feedback
+    // 9. High-pressure warning banner, tooltip & click feedback
+    if (state.pressureBar >= 3.5) {
+      const pulse = 0.65 + 0.35 * Math.sin(state.time * 10);
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      const msg = '⚠ HIGH PRESSURE! CLICK RELIEF VALVE OR PRESS V';
+      const mw = ctx.measureText(msg).width + 32;
+      const mx = (WORLD.width - mw) / 2;
+      ctx.fillStyle = 'rgba(130, 24, 16, 0.94)';
+      drawRoundedRect(ctx, mx, 58, mw, 32, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#ff7b5e';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#ffe6dc';
+      ctx.textAlign = 'center';
+      ctx.fillText(msg, WORLD.width / 2, 79);
+      ctx.restore();
+    }
     drawHotspotTooltip(ctx);
     drawRipplesAndToast(ctx);
 
@@ -2316,7 +2362,7 @@
     ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
     ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L1 · PHASE 5: HEATING SYSTEM · TEMPERATURE & BOILING ANIMATIONS', 20, WORLD.height - 15);
+    ctx.fillText('L1 · PHASE 6: PRESSURE SYSTEM · VALVES & HIGH-PRESSURE WARNING', 20, WORLD.height - 15);
     ctx.restore();
 
     if (!state.running) {
@@ -2392,9 +2438,15 @@
     syncHud();
   }
 
+  function boostPressure() {
+    state.intakeOpen = true;
+    state.pressureBoost = Math.min(2.6, state.pressureBoost + 0.7);
+    showToast(`Intake Valve: BOOSTING PRESSURE`);
+    syncHud();
+  }
+
   function toggleIntakeValve() {
-    state.intakeOpen = !state.intakeOpen;
-    showToast(state.intakeOpen ? 'Intake Valve: OPEN' : 'Intake Valve: CLOSED');
+    boostPressure();
   }
 
   function ventValve() {
@@ -2442,6 +2494,7 @@
     state.heatLevel = 3;
     state.intakeOpen = true;
     state.intakeWheelAngle = 0;
+    state.pressureBoost = 0;
     state.lampOn = true;
     state.steamOn = true;
     state.heaterOn = true;
@@ -2505,6 +2558,7 @@
   });
 
   if (toggleHeaterBtn) toggleHeaterBtn.addEventListener('click', toggleHeater);
+  if (boostPressureBtn) boostPressureBtn.addEventListener('click', boostPressure);
   if (ventValveBtn) ventValveBtn.addEventListener('click', ventValve);
   if (toggleSteamBtn) toggleSteamBtn.addEventListener('click', toggleSteam);
   if (toggleLampBtn) toggleLampBtn.addEventListener('click', toggleLamp);
