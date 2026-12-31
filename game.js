@@ -22,6 +22,9 @@
   const toggleSteamBtn = document.getElementById('toggleSteamBtn');
   const toggleLampBtn = document.getElementById('toggleLampBtn');
   const togglePauseBtn = document.getElementById('togglePauseBtn');
+  const levelBadge = document.getElementById('levelBadge');
+  const phaseSubtitle = document.getElementById('phaseSubtitle');
+  const level2Btn = document.getElementById('level2Btn');
   const resetBtn = document.getElementById('resetBtn');
   const statusState = document.getElementById('statusState');
   const statusFps = document.getElementById('statusFps');
@@ -298,10 +301,13 @@
 
   // Core game state
   const state = {
-    level: 2,
-    levelName: 'Dual Pressure Challenge',
-    phase: 9,
-    phaseName: 'Resource System',
+    level: 1,
+    levelName: 'Basic Workshop',
+    phase: 10,
+    phaseName: 'Level 1 Completion',
+    level1Complete: false,
+    level2Unlocked: false,
+    targetAltitude: 1000,
     running: true,
     lampOn: true,
     steamOn: true,
@@ -1697,6 +1703,62 @@
     g.restore();
   }
 
+  function drawCompletionOverlay(g) {
+    g.save();
+    g.fillStyle = 'rgba(12, 8, 5, 0.68)';
+    g.fillRect(0, 0, WORLD.width, WORLD.height);
+
+    const bw = 420;
+    const bh = 210;
+    const bx = (WORLD.width - bw) / 2;
+    const by = (WORLD.height - bh) / 2;
+
+    g.fillStyle = 'rgba(30, 21, 14, 0.96)';
+    drawRoundedRect(g, bx, by, bw, bh, 14);
+    g.fill();
+    g.strokeStyle = '#f2be6b';
+    g.lineWidth = 2.4;
+    g.stroke();
+
+    g.fillStyle = '#6fbf73';
+    g.font = '700 12px ui-monospace, Consolas, monospace';
+    g.textAlign = 'center';
+    g.fillText('OBJECTIVE COMPLETE', WORLD.width / 2, by + 34);
+
+    g.fillStyle = '#f2be6b';
+    g.font = '700 28px "Segoe UI", system-ui, sans-serif';
+    g.fillText('Level 1 Complete!', WORLD.width / 2, by + 72);
+
+    g.fillStyle = '#e7d9c2';
+    g.font = '400 15px "Segoe UI", system-ui, sans-serif';
+    g.fillText(`Measured Elevation: ${state.measuredElevation ?? state.targetAltitude} m`, WORLD.width / 2, by + 108);
+    g.fillStyle = '#b9d8b9';
+    g.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    g.fillText('Level 2 Unlocked: Dual Pressure Challenge', WORLD.width / 2, by + 134);
+
+    // Start Level 2 visual button hint
+    g.fillStyle = '#d99b43';
+    drawRoundedRect(g, WORLD.width / 2 - 96, by + 154, 192, 36, 8);
+    g.fill();
+    g.fillStyle = '#1f140a';
+    g.font = '700 14px "Segoe UI", system-ui, sans-serif';
+    g.fillText('Start Level 2 (Enter)', WORLD.width / 2, by + 177);
+    g.restore();
+  }
+
+  function startLevel2() {
+    if (!state.level2Unlocked) return;
+    state.level = 2;
+    state.levelName = 'Dual Pressure Challenge';
+    state.remainingTime = 180.0;
+    state.timeUp = false;
+    state.measureProgress = 0;
+    state.measuredElevation = null;
+    state.running = true;
+    showToast('Level 2 Started: Dual Pressure Challenge', 2.4);
+    syncHud();
+  }
+
   function drawPausedBanner(g) {
     g.save();
     g.fillStyle = 'rgba(14, 9, 6, 0.5)';
@@ -2072,6 +2134,16 @@
       }
     }
 
+    // Target marker line at 1000m on shaft
+    const tPct = state.targetAltitude / 2000;
+    const ty = y + h - 12 - tPct * (h - 24);
+    g.strokeStyle = 'rgba(111, 191, 115, 0.9)';
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(x - 6, ty);
+    g.lineTo(x + 20, ty);
+    g.stroke();
+
     // Animated sliding elevation carriage marker
     const norm = Math.max(0, Math.min(1, elevationM / 2000));
     const cy = y + h - 12 - norm * (h - 24);
@@ -2366,8 +2438,8 @@
       state.energy = Math.min(100, state.energy + 3.8 * dt);
     }
 
-    // Countdown remaining challenge time
-    if (state.remainingTime > 0) {
+    // Countdown remaining challenge time (Level 2 only — Level 1 has no strict timer)
+    if (state.level >= 2 && state.remainingTime > 0) {
       state.remainingTime = Math.max(0, state.remainingTime - dt);
       if (state.remainingTime <= 0 && !state.timeUp) {
         state.timeUp = true;
@@ -2409,7 +2481,14 @@
       if (state.measureProgress >= 1) {
         state.measuring = false;
         state.measuredElevation = state.targetElevation;
-        showToast(`Elevation Measured: ${state.measuredElevation} m`, 2.2);
+        if (state.level === 1 && !state.level1Complete) {
+          state.level1Complete = true;
+          state.level2Unlocked = true;
+          showToast('Level 1 Complete! Level 2 Unlocked', 3.0);
+          syncHud();
+        } else {
+          showToast(`Elevation Measured: ${state.measuredElevation} m`, 2.2);
+        }
       }
     }
     state.elevation += (state.targetElevation - state.elevation) * Math.min(1, dt * 2.2);
@@ -2494,11 +2573,16 @@
       statusEnergy.style.color = eVal <= 20 ? '#ff8b70' : eVal <= 45 ? '#f2be6b' : '';
     }
     if (statusTime) {
-      const secs = Math.ceil(state.remainingTime);
-      const mm = String(Math.floor(secs / 60)).padStart(2, '0');
-      const ss = String(secs % 60).padStart(2, '0');
-      statusTime.textContent = `Time: ${mm}:${ss}`;
-      statusTime.style.color = secs <= 30 ? '#ff8b70' : '';
+      if (state.level === 1) {
+        statusTime.textContent = 'Time: Relaxed';
+        statusTime.style.color = '';
+      } else {
+        const secs = Math.ceil(state.remainingTime);
+        const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+        const ss = String(secs % 60).padStart(2, '0');
+        statusTime.textContent = `Time: ${mm}:${ss}`;
+        statusTime.style.color = secs <= 30 ? '#ff8b70' : '';
+      }
     }
     if (statusElevation) {
       statusElevation.textContent =
@@ -2588,8 +2672,39 @@
     ctx.fillStyle = 'rgba(243, 232, 212, 0.56)';
     ctx.font = '600 11.5px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('L2 · PHASE 9: RESOURCE SYSTEM · TEMP, PRESSURE, ENERGY & TIME', 20, WORLD.height - 15);
+    ctx.fillText(
+      state.level === 1
+        ? 'L1 · PHASE 10: ONE TUBE · ONE TARGET (1000m) · NO STRICT TIMER'
+        : 'L2 · DUAL PRESSURE CHALLENGE · SOUND BOARD & TIMER ACTIVE',
+      20,
+      WORLD.height - 15
+    );
     ctx.restore();
+
+    // Level 1 simple instruction card (top-left inside canvas)
+    if (state.level === 1 && !state.level1Complete) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(24, 16, 11, 0.88)';
+      drawRoundedRect(ctx, 20, 18, 250, 62, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(217, 155, 67, 0.65)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#f2be6b';
+      ctx.font = '700 11px ui-monospace, Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('LEVEL 1 GOAL · NO TIMER', 32, 37);
+      ctx.fillStyle = '#e7d9c2';
+      ctx.font = '400 11.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('1. Heat glass tube (H or B)', 32, 54);
+      ctx.fillText('2. Measure 1000 m target (M)', 32, 70);
+      ctx.restore();
+    }
+
+    // Level 1 Completion Screen overlay
+    if (state.level === 1 && state.level1Complete) {
+      drawCompletionOverlay(ctx);
+    }
 
     if (!state.running) {
       drawPausedBanner(ctx);
@@ -2637,6 +2752,23 @@
     if (togglePauseBtn) {
       togglePauseBtn.textContent = state.running ? 'Pause' : 'Resume';
       togglePauseBtn.setAttribute('aria-pressed', String(!state.running));
+    }
+    if (levelBadge) {
+      levelBadge.textContent = `Level ${state.level}`;
+    }
+    if (phaseSubtitle) {
+      phaseSubtitle.textContent =
+        state.level === 1
+          ? 'Phase 10: Level 1 · One Tube · Target 1000 m · No Timer'
+          : 'Level 2: Dual Pressure Challenge · Balance & Countdown Active';
+    }
+    if (level2Btn) {
+      level2Btn.disabled = !state.level2Unlocked;
+      level2Btn.textContent = state.level === 2
+        ? 'Level 2 Active'
+        : state.level2Unlocked
+          ? 'Start Level 2'
+          : 'Level 2 🔒';
     }
     if (statusState) {
       statusState.textContent = state.running ? 'Running' : 'Paused';
@@ -2852,6 +2984,7 @@
   if (toggleSteamBtn) toggleSteamBtn.addEventListener('click', toggleSteam);
   if (toggleLampBtn) toggleLampBtn.addEventListener('click', toggleLamp);
   if (togglePauseBtn) togglePauseBtn.addEventListener('click', togglePause);
+  if (level2Btn) level2Btn.addEventListener('click', startLevel2);
   if (resetBtn) resetBtn.addEventListener('click', resetScene);
 
   window.addEventListener('keydown', (event) => {

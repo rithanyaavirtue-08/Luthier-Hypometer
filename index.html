@@ -13,10 +13,10 @@
   <div class="app-shell">
     <header class="hud-bar">
       <div class="title-group">
-        <span class="level-badge">Level 2</span>
+        <span id="levelBadge" class="level-badge">Level 1</span>
         <div class="title-text">
           <h1>Luthiyar Hypometer</h1>
-          <p class="subtitle">Dual Pressure Challenge &middot; Phase 9: Resource System</p>
+          <p id="phaseSubtitle" class="subtitle">Phase 10: Level 1 &middot; One Tube &middot; No Timer</p>
         </div>
       </div>
 
@@ -41,6 +41,9 @@
         </button>
         <button id="togglePauseBtn" class="hud-btn" type="button" aria-pressed="false">
           Pause
+        </button>
+        <button id="level2Btn" class="hud-btn hud-btn--secondary" type="button" disabled>
+          Level 2 🔒
         </button>
         <button id="resetBtn" class="hud-btn hud-btn--secondary" type="button">
           Reset Scene
